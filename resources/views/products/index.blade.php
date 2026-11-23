@@ -5,7 +5,7 @@
 @section('content')
     <div class="d-flex justify-content-between align-items-center mb-3">
         <div>
-            <h1 class="h3 mb-0">Hardware products</h1>
+            <h1 class="h3 fw-bold mb-0">Hardware products</h1>
             @unless ($isOwner)
                 <div class="text-muted small">Read-only catalog: stock levels and retail prices.</div>
             @endunless
@@ -77,7 +77,7 @@
                         <th>SKU</th>
                         <th>Product</th>
                         <th>Category</th>
-                        <th class="text-end">Stock</th>
+                        <th>Stock</th>
                         {{-- The cost column is not rendered at all for cashiers (and the value is never loaded). --}}
                         @if ($isOwner)
                             <th class="text-end">Cost (RM)</th>
@@ -92,24 +92,47 @@
                 </thead>
                 <tbody>
                     @forelse ($products as $product)
-                        <tr @class(['table-secondary' => ! $product->isActive()])>
+                        <tr @class([
+                            'table-secondary' => ! $product->isActive(),
+                            'row-out' => $product->isActive() && $product->stock_quantity === 0,
+                            'row-low' => $product->isActive() && $product->stock_quantity > 0 && $product->isLowStock(),
+                        ])>
                             <td class="text-nowrap"><code>{{ $product->sku }}</code></td>
                             <td>
                                 <div class="d-flex align-items-center gap-2">
                                     @if ($photo = $product->imageUrl())
                                         <img src="{{ $photo }}" alt="" class="rounded border flex-shrink-0"
                                              style="width: 40px; height: 40px; object-fit: cover;">
+                                    @else
+                                        <span class="thumb-placeholder" aria-hidden="true">
+                                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8l-9-5-9 5 9 5z"/><path d="M3 8v8l9 5 9-5V8"/></svg>
+                                        </span>
                                     @endif
-                                    <span>{{ $product->name }}</span>
+                                    <span class="fw-semibold">{{ $product->name }}</span>
                                 </div>
                             </td>
                             <td class="text-muted small">{{ $product->category ?? '-' }}</td>
-                            <td class="text-end text-nowrap">
-                                {{ number_format($product->stock_quantity) }}
-                                <span class="text-muted small">{{ strtolower($product->unit_type) }}</span>
+                            @php
+                                $isOut = $product->stock_quantity === 0;
+                                $isLow = ! $isOut && $product->isLowStock();
+                                $tone = ! $product->isActive() ? 'off' : ($isOut ? 'out' : ($isLow ? 'low' : 'ok'));
+                                // Full bar = four times the low-stock level; always a visible sliver when there is stock.
+                                $fill = $isOut ? 0 : max(8, min(100, (int) round($product->stock_quantity / max(1, $product->low_stock_threshold * 4) * 100)));
+                            @endphp
+                            <td style="min-width: 210px;">
+                                <div class="d-flex align-items-center gap-2">
+                                    <div class="stock-bar {{ $tone }}" role="img"
+                                         aria-label="{{ $isOut ? 'Out of stock' : ($isLow ? 'Low stock' : 'In stock') }}">
+                                        <span style="width: {{ $fill }}%;"></span>
+                                    </div>
+                                    <span class="text-nowrap small fw-semibold">
+                                        {{ number_format($product->stock_quantity) }}
+                                        <span class="text-muted fw-normal">{{ strtolower($product->unit_type) }}</span>
+                                    </span>
+                                </div>
                                 @if ($product->isActive() && $product->isLowStock())
-                                    <span class="badge {{ $product->stock_quantity === 0 ? 'text-bg-danger' : 'text-bg-warning' }}">
-                                        {{ $product->stock_quantity === 0 ? 'OUT OF STOCK' : 'LOW STOCK' }}
+                                    <span class="badge mt-1 {{ $isOut ? 'tone-red' : 'tone-amber' }}">
+                                        {{ $isOut ? 'OUT OF STOCK' : 'LOW STOCK' }}
                                     </span>
                                 @endif
                             </td>
