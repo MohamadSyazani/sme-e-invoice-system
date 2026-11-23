@@ -47,3 +47,4 @@ Open Windows PowerShell and run:
 ```powershell
 git clone <YOUR_GITHUB_REPOSITORY_URL>
 cd sme-e-invoice-system
+>>>>>>> 28591dc (Initialize Laravel 11 Master Codebase with UTeM Docs)
