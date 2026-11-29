@@ -9,6 +9,7 @@ use App\Http\Controllers\ProductController;
 use App\Http\Controllers\ProductScanController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\StaffController;
+use App\Http\Controllers\CustomerController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', fn () => redirect()->route('dashboard'));
@@ -74,4 +75,38 @@ Route::middleware(['auth', 'active', 'password.changed'])->group(function () {
     });
     // Owner and Cashier: the catalog. Cashiers get a read-only view without cost prices.
     Route::get('products', [ProductController::class, 'index'])->name('products.index');
+});
+Route::middleware(['auth'])->group(function () {
+    // Owner and Cashier: view active customers and customer details.
+    Route::get('/customers', [CustomerController::class, 'index'])
+        ->name('customers.index');
+
+    // Owner-only customer management.
+    // Keep /customers/create before /customers/{customer}.
+    Route::middleware(['role:OWNER'])->group(function () {
+        Route::get('/customers/create', [CustomerController::class, 'create'])
+            ->name('customers.create');
+
+        Route::post('/customers', [CustomerController::class, 'store'])
+            ->name('customers.store');
+
+        Route::get('/archived-customers', [CustomerController::class, 'archived'])
+            ->name('customers.archived');
+
+        Route::get('/customers/{customer}/edit', [CustomerController::class, 'edit'])
+            ->name('customers.edit');
+
+        Route::put('/customers/{customer}', [CustomerController::class, 'update'])
+            ->name('customers.update');
+
+        Route::patch('/customers/{customer}/archive', [CustomerController::class, 'archive'])
+            ->name('customers.archive');
+
+        Route::patch('/customers/{customer}/restore', [CustomerController::class, 'restore'])
+            ->name('customers.restore');
+    });
+
+    // Owner and Cashier: view a single customer.
+    Route::get('/customers/{customer}', [CustomerController::class, 'show'])
+        ->name('customers.show');
 });
