@@ -100,6 +100,15 @@ class LoginController extends Controller
         RateLimiter::clear($this->attemptsKey($username));
         $request->session()->regenerate();
 
+        // If the user did NOT tick "Keep me signed in", make the session
+        // expire as soon as the browser window is closed.
+        if (! $request->boolean('remember')) {
+            config(['session.expire_on_close' => true]);
+            $request->session()->put('expire_on_close', true);
+        } else {
+            $request->session()->forget('expire_on_close');
+        }
+
         // Security audit trail: one row per successful login.
         $user->loginLogs()->create([
             'login_at' => now(),

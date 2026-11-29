@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\EnsurePasswordIsChanged;
+use App\Http\Middleware\EnforceSessionExpiry;
 use App\Http\Middleware\EnsureUserHasRole;
 use App\Http\Middleware\EnsureUserIsActive;
 use Illuminate\Foundation\Application;
@@ -15,6 +16,9 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Enforce session expiry preference set at login (web routes only).
+        $middleware->appendToGroup('web', EnforceSessionExpiry::class);
+
         // Module 1: RBAC + account-state middleware aliases.
         $middleware->alias([
             'role' => EnsureUserHasRole::class,
