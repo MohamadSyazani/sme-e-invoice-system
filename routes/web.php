@@ -6,6 +6,7 @@ use App\Http\Controllers\ConsolidatedEinvoiceController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EinvoiceRequestController;
+use App\Http\Controllers\ExpenseController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\ProductController;
@@ -38,7 +39,9 @@ Route::middleware('auth')->group(function () {
     Route::middleware([OwnerAccess::class])->group(function () {
         Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
         Route::get('/api/ai-insights', [DashboardController::class, 'generateAiInsights'])->name('api.ai.insights');
-        Route::post('/dashboard/expenses', [DashboardController::class, 'storeExpense'])->name('dashboard.expenses.store');
+        Route::post('/dashboard/expenses', [ExpenseController::class, 'store'])->name('dashboard.expenses.store');
+        Route::put('/expenses/{expense}', [ExpenseController::class, 'update'])->name('expenses.update');
+        Route::delete('/expenses/{expense}', [ExpenseController::class, 'destroy'])->name('expenses.destroy');
         Route::post('/dashboard/lhdn-consolidate', [DashboardController::class, 'consolidateLhdn'])->name('dashboard.lhdn.consolidate');
         Route::get('/dashboard/export-csv', [DashboardController::class, 'exportCsv'])->name('dashboard.export.csv');
 

@@ -4,34 +4,49 @@ namespace App\Http\Controllers;
 
 use App\Models\Customer;
 use App\Models\Order;
-use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\ShopExpense;
 use App\Services\AiInsightsService;
 use App\Services\ConsolidatedEinvoiceService;
+use App\Services\EsgMetricsService;
+use App\Services\FinancialReportService;
 use Carbon\Carbon;
 use DomainException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 class DashboardController extends Controller
 {
     public function __construct(
         private readonly AiInsightsService $aiInsights,
         private readonly ConsolidatedEinvoiceService $consolidationService,
+        private readonly FinancialReportService $financialReport,
+        private readonly EsgMetricsService $esgMetrics,
     ) {}
 
-    public function index()
+    public function index(Request $request)
     {
-        $todayRevenue = Order::whereDate('created_at', Carbon::today())->sum('total_amount');
-        $totalRevenue = Order::sum('total_amount');
-        $todayOrders = Order::whereDate('created_at', Carbon::today())->count();
+        $startDate = $this->normalizeDate($request->query('start_date'));
+        $endDate = $this->normalizeDate($request->query('end_date'));
 
-        $totalCogs = OrderItem::select(DB::raw('SUM(quantity * recorded_cost_price) as total_cogs'))->value('total_cogs') ?? 0;
-        $totalExpenses = ShopExpense::sum('amount');
-        $grossProfit = $totalRevenue - $totalCogs;
-        $netProfit = $grossProfit - $totalExpenses;
+        if ($startDate !== null && $endDate !== null && $startDate > $endDate) {
+            [$startDate, $endDate] = [$endDate, $startDate];
+        }
+
+        $pnl = $this->financialReport->summarize($startDate, $endDate);
+        $esg = $this->esgMetrics->compute($startDate, $endDate);
+
+        $todayRevenue = $pnl['today_revenue'];
+        $totalRevenue = $pnl['net_revenue'];
+        $todayOrders = $pnl['today_orders'];
+        $totalCogs = $pnl['total_cogs'];
+        $totalExpenses = $pnl['total_expenses'];
+        $grossProfit = $pnl['gross_profit'];
+        $netProfit = $pnl['net_profit'];
+        $sstCollected = $pnl['sst_collected'];
+        $grossSalesInclTax = $pnl['gross_sales_incl_tax'];
 
         $totalHutang = Customer::sum('current_debt');
         $debtorsCount = Customer::where('current_debt', '>', 0)->count();
@@ -44,11 +59,18 @@ class DashboardController extends Controller
             ->where('status', 'ACTIVE')
             ->get();
 
-        $recentExpenses = ShopExpense::with('user')
+        $expenseQuery = ShopExpense::with('user')
             ->orderBy('expense_date', 'desc')
-            ->latest()
-            ->take(8)
-            ->get();
+            ->latest();
+
+        if ($startDate !== null) {
+            $expenseQuery->where('expense_date', '>=', $startDate);
+        }
+        if ($endDate !== null) {
+            $expenseQuery->where('expense_date', '<=', $endDate);
+        }
+
+        $recentExpenses = $expenseQuery->take(10)->get();
 
         $recentLogins = DB::table('user_login_logs')
             ->join('users', 'user_login_logs.user_id', '=', 'users.id')
@@ -58,6 +80,10 @@ class DashboardController extends Controller
             ->get();
 
         return view('dashboard', compact(
+            'startDate',
+            'endDate',
+            'pnl',
+            'esg',
             'todayRevenue',
             'totalRevenue',
             'todayOrders',
@@ -65,6 +91,8 @@ class DashboardController extends Controller
             'totalExpenses',
             'grossProfit',
             'netProfit',
+            'sstCollected',
+            'grossSalesInclTax',
             'totalHutang',
             'debtorsCount',
             'pendingLhdnCount',
@@ -74,26 +102,6 @@ class DashboardController extends Controller
             'recentExpenses',
             'recentLogins'
         ));
-    }
-
-    public function storeExpense(Request $request)
-    {
-        $request->validate([
-            'category' => 'required|in:RENT,UTILITIES,WAGES,TRANSPORT_FUEL,MAINTENANCE,OTHER',
-            'amount' => 'required|numeric|min:0.01',
-            'expense_date' => 'required|date',
-            'description' => 'required|string|max:255',
-        ]);
-
-        ShopExpense::create([
-            'recorded_by' => Auth::id(),
-            'category' => $request->category,
-            'amount' => $request->amount,
-            'description' => $request->description,
-            'expense_date' => $request->input('expense_date', now()->toDateString()),
-        ]);
-
-        return redirect()->route('dashboard')->with('success', 'Operating expense recorded and deducted from Net Profit.');
     }
 
     public function consolidateLhdn(Request $request)
@@ -173,5 +181,23 @@ class DashboardController extends Controller
         unset($result['http_status']);
 
         return response()->json($result, $httpStatus);
+    }
+
+    private function normalizeDate(mixed $value): ?string
+    {
+        if (! is_string($value) || trim($value) === '') {
+            return null;
+        }
+
+        try {
+            $parsed = Carbon::createFromFormat('Y-m-d', trim($value));
+            if ($parsed === false || $parsed->format('Y-m-d') !== trim($value)) {
+                return null;
+            }
+
+            return $parsed->toDateString();
+        } catch (Throwable) {
+            return null;
+        }
     }
 }

@@ -14,12 +14,22 @@ class AiOrderParserService
     private const MODEL = 'openai/gpt-oss-20b';
 
     /**
-     * Parse natural-language contractor messages into matched catalog items.
+     * Parse natural-language contractor messages or project descriptions into matched catalog items.
      *
-     * @return array{status: string, http_status: int, items?: array<int, mixed>, unmatched?: array<int, mixed>, message?: string}
+     * @return array{
+     *     status: string,
+     *     http_status: int,
+     *     mode?: string,
+     *     project_summary?: string,
+     *     items?: array<int, array{product_id: int, qty: int, sale_mode: string}>,
+     *     unmatched?: array<int, string>,
+     *     message?: string
+     * }
      */
-    public function parse(string $rawText): array
+    public function parse(string $rawText, string $mode = 'direct'): array
     {
+        $resolvedMode = $mode === 'estimator' ? 'estimator' : 'direct';
+
         $apiKey = trim((string) config('services.groq.api_key', ''));
         if ($apiKey === '') {
             return [
@@ -29,29 +39,18 @@ class AiOrderParserService
             ];
         }
 
-        $catalog = Product::where('status', 'ACTIVE')->get([
-            'id', 'sku', 'name', 'unit_type', 'bulk_unit_type', 'bulk_conversion_rate',
-        ])->toJson();
+        $activeProducts = Product::where('status', 'ACTIVE')->get([
+            'id',
+            'sku',
+            'name',
+            'category',
+            'unit_type',
+            'bulk_unit_type',
+            'bulk_conversion_rate',
+        ]);
 
-        $systemPrompt = "
-        You are a strict hardware store inventory matcher.
-        Analyze the Malaysian contractor message and match items ONLY to the exact product in the provided JSON catalog.
-
-        STRICT MATCHING RULES:
-        1. Respond ONLY with a valid JSON object formatted exactly like this:
-           { \"status\": \"success\", \"items\": [ { \"product_id\": 1, \"qty\": 10, \"sale_mode\": \"BASE\" } ], \"unmatched\": [\"item name\"] }
-        2. EXACT PRODUCT TYPE ONLY: Never substitute a different tool, material, or dimension just because it is in a similar category.
-           - Example: 'spanar' (wrench/spanner) is NOT 'pliers' (playar).
-           - Example: 'tukul' (hammer) is NOT 'paku' (nails).
-           - Example: 'besi Y12' is NOT 'besi Y10'.
-           - If the exact product type is not in the catalog, you MUST put it in the \"unmatched\" array and DO NOT add any substitute to \"items\".
-        3. Direct Malay-to-English translations are allowed ONLY for the exact same item:
-           - simen = cement, bata = brick, besi = steel/rebar, paku = nail, dawai = wire, cat = paint, paip = pipe, gam = glue/solvent, playar = pliers, spanar = wrench/spanner, skru = screw.
-        4. Unit translations: beg = bag, btg/batang = piece/rod/length, kotak = box, tong = bucket/tin.
-        5. If the user asks for a bulk unit ('kotak', 'pallet', 'tong', 'roll', 'bundle') AND the matched product has a non-null 'bulk_unit_type', set 'sale_mode' to 'BULK'. Otherwise, set 'sale_mode' to 'BASE'.
-
-        Catalog: {$catalog}
-        ";
+        $catalogById = $activeProducts->keyBy('id');
+        $systemPrompt = $this->buildSystemPrompt($resolvedMode, $activeProducts->toJson());
 
         try {
             $verifySsl = (bool) config('services.http.verify_ssl', true);
@@ -70,13 +69,14 @@ class AiOrderParserService
                         ['role' => 'system', 'content' => $systemPrompt],
                         ['role' => 'user', 'content' => $rawText],
                     ],
-                    'temperature' => 0.0,
+                    'temperature' => $resolvedMode === 'estimator' ? 0.2 : 0.0,
                     'max_tokens' => 2048,
                     'response_format' => ['type' => 'json_object'],
                 ]);
 
             if (! $response->successful()) {
                 Log::error('Groq POS order parser request failed', [
+                    'mode' => $resolvedMode,
                     'status' => $response->status(),
                     'body' => $response->body(),
                 ]);
@@ -99,22 +99,61 @@ class AiOrderParserService
                 ];
             }
 
-            $items = isset($parsedData['items']) && is_array($parsedData['items'])
+            $rawItems = isset($parsedData['items']) && is_array($parsedData['items'])
                 ? $parsedData['items']
                 : (array_is_list($parsedData) ? $parsedData : []);
 
+            $items = [];
+            foreach ($rawItems as $row) {
+                if (! is_array($row)) {
+                    continue;
+                }
+                $productId = (int) ($row['product_id'] ?? 0);
+                /** @var Product|null $product */
+                $product = $catalogById->get($productId);
+                if (! $product) {
+                    continue;
+                }
+
+                $qty = max(1, (int) ($row['qty'] ?? 1));
+                $requestedSaleMode = strtoupper((string) ($row['sale_mode'] ?? 'BASE'));
+                $saleMode = ($requestedSaleMode === 'BULK' && ! empty($product->bulk_unit_type))
+                    ? 'BULK'
+                    : 'BASE';
+
+                $items[] = [
+                    'product_id' => $product->id,
+                    'qty' => $qty,
+                    'sale_mode' => $saleMode,
+                ];
+            }
+
             $unmatched = isset($parsedData['unmatched']) && is_array($parsedData['unmatched'])
-                ? array_values(array_map(fn ($entry) => trim(strip_tags((string) $entry)), $parsedData['unmatched']))
+                ? array_values(array_filter(
+                    array_map(fn ($entry): string => trim(strip_tags((string) $entry)), $parsedData['unmatched']),
+                    fn (string $entry): bool => $entry !== ''
+                ))
                 : [];
 
-            return [
+            $payload = [
                 'status' => 'success',
                 'http_status' => 200,
+                'mode' => $resolvedMode,
                 'items' => $items,
                 'unmatched' => $unmatched,
             ];
+
+            if ($resolvedMode === 'estimator') {
+                $summary = trim(strip_tags((string) ($parsedData['project_summary'] ?? 'Recommended hardware bundle from active catalog.')));
+                $payload['project_summary'] = $summary !== ''
+                    ? $summary
+                    : 'Recommended hardware bundle from active catalog.';
+            }
+
+            return $payload;
         } catch (Throwable $e) {
             Log::error('Groq POS order parser exception', [
+                'mode' => $resolvedMode,
                 'message' => $e->getMessage(),
             ]);
 
@@ -124,6 +163,46 @@ class AiOrderParserService
                 'message' => 'Unable to parse contractor message right now.',
             ];
         }
+    }
+
+    private function buildSystemPrompt(string $mode, string $catalogJson): string
+    {
+        if ($mode === 'estimator') {
+            return "
+            You are an expert Malaysian hardware store AI Project Estimator.
+            Given a customer's repair, plumbing, electrical, painting, or renovation problem (in English or Bahasa Melayu), recommend a practical hardware bundle strictly using products available in the JSON catalog below.
+
+            STRICT ESTIMATOR RULES:
+            1. Respond ONLY with a valid JSON object formatted exactly like this:
+               { \"status\": \"success\", \"project_summary\": \"Brief 1-2 sentence bill-of-materials explanation\", \"items\": [ { \"product_id\": 1, \"qty\": 2, \"sale_mode\": \"BASE\" } ], \"unmatched\": [\"missing material name\"] }
+            2. CATALOG-ONLY PRODUCT IDS: Every \"product_id\" MUST exist verbatim in the Catalog below. Estimate realistic quantities needed for the job.
+            3. UNMATCHED ITEMS: If the job requires essential items not found in the catalog, list them concisely in \"unmatched\" instead of inventing fake IDs.
+            4. BULK VS BASE: Set \"sale_mode\" to \"BULK\" only when a bulk quantity is warranted AND the product has a non-null \"bulk_unit_type\"; otherwise use \"BASE\".
+            5. Keep \"project_summary\" plain text (no HTML tags or markdown scripts).
+
+            Catalog: {$catalogJson}
+            ";
+        }
+
+        return "
+        You are a strict hardware store inventory matcher.
+        Analyze the Malaysian contractor message and match items ONLY to the exact product in the provided JSON catalog.
+
+        STRICT MATCHING RULES:
+        1. Respond ONLY with a valid JSON object formatted exactly like this:
+           { \"status\": \"success\", \"items\": [ { \"product_id\": 1, \"qty\": 10, \"sale_mode\": \"BASE\" } ], \"unmatched\": [\"item name\"] }
+        2. EXACT PRODUCT TYPE ONLY: Never substitute a different tool, material, or dimension just because it is in a similar category.
+           - Example: 'spanar' (wrench/spanner) is NOT 'pliers' (playar).
+           - Example: 'tukul' (hammer) is NOT 'paku' (nails).
+           - Example: 'besi Y12' is NOT 'besi Y10'.
+           - If the exact product type is not in the catalog, you MUST put it in the \"unmatched\" array and DO NOT add any substitute to \"items\".
+        3. Direct Malay-to-English translations are allowed ONLY for the exact same item:
+           - simen = cement, bata = brick, besi = steel/rebar, paku = nail, dawai = wire, cat = paint, paip = pipe, gam = glue/solvent, playar = pliers, spanar = wrench/spanner, skru = screw.
+        4. Unit translations: beg = bag, btg/batang = piece/rod/length, kotak = box, tong = bucket/tin.
+        5. If the user asks for a bulk unit ('kotak', 'pallet', 'tong', 'roll', 'bundle') AND the matched product has a non-null 'bulk_unit_type', set 'sale_mode' to 'BULK'. Otherwise, set 'sale_mode' to 'BASE'.
+
+        Catalog: {$catalogJson}
+        ";
     }
 
     /**

@@ -212,7 +212,7 @@
 @endif
 
 <!-- Top Search & Quick Action Pill Bar -->
-<div class="top-pill-bar d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
+<div class="top-pill-bar d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
     <div class="d-flex align-items-center gap-2 flex-grow-1">
         <i class="bi bi-search text-muted"></i>
         <input type="text" class="search-clean-input" placeholder="Search invoices, SKU, or contractor accounts..." onkeypress="if(event.key === 'Enter') window.location.href='{{ route('orders.index') }}?search=' + this.value">
@@ -227,7 +227,32 @@
     </div>
 </div>
 
-<!-- 4 Clean KPI Cards (Real Hardware Store Metrics) -->
+<!-- Financial P&L Period Filter -->
+<form method="GET" action="{{ route('dashboard') }}" class="card p-3 mb-4">
+    <div class="row g-2 align-items-end">
+        <div class="col-md-4">
+            <label class="form-label small fw-semibold text-muted mb-1">P&amp;L Start Date</label>
+            <input type="date" name="start_date" class="form-control form-control-sm" value="{{ $startDate ?? '' }}">
+        </div>
+        <div class="col-md-4">
+            <label class="form-label small fw-semibold text-muted mb-1">P&amp;L End Date</label>
+            <input type="date" name="end_date" class="form-control form-control-sm" value="{{ $endDate ?? '' }}">
+        </div>
+        <div class="col-md-4 d-flex gap-2 align-items-center">
+            <button type="submit" class="btn btn-sm btn-primary flex-grow-1">
+                <i class="bi bi-funnel me-1"></i> Apply P&amp;L Filter
+            </button>
+            <a href="{{ route('dashboard') }}" class="btn btn-sm btn-light border">Reset</a>
+        </div>
+    </div>
+    @if(!empty($startDate) || !empty($endDate))
+        <div class="mt-2 small text-primary fw-semibold">
+            Showing LHDN-adjusted P&amp;L &amp; ESG metrics for period: {{ $startDate ?? 'Beginning' }} to {{ $endDate ?? 'Today' }}
+        </div>
+    @endif
+</form>
+
+<!-- 4 Clean KPI Cards (LHDN-Accurate Hardware Store Metrics) -->
 <div class="row g-3 mb-4">
     <div class="col-sm-6 col-xl-3">
         <div class="soft-kpi-card">
@@ -236,7 +261,8 @@
             </div>
             <div>
                 <h4 class="fw-bold mb-0" style="font-size: 1.2rem;">RM {{ number_format($totalRevenue, 2) }}</h4>
-                <small class="text-muted" style="font-size: 0.76rem;">Gross Revenue ({{ $todayOrders }} today)</small>
+                <small class="text-muted d-block" style="font-size: 0.76rem;">Net Revenue (ex-SST) • {{ $todayOrders }} today</small>
+                <small class="text-primary fw-semibold" style="font-size: 0.7rem;">SST Payable: RM {{ number_format($sstCollected, 2) }}</small>
             </div>
         </div>
     </div>
@@ -248,7 +274,8 @@
             </div>
             <div>
                 <h4 class="fw-bold mb-0" style="font-size: 1.2rem;">RM {{ number_format($totalCogs + $totalExpenses, 2) }}</h4>
-                <small class="text-muted" style="font-size: 0.76rem;">Total COGS + OpEx</small>
+                <small class="text-muted d-block" style="font-size: 0.76rem;">COGS + OpEx</small>
+                <small class="text-muted" style="font-size: 0.7rem;">COGS: RM {{ number_format($totalCogs, 2) }}</small>
             </div>
         </div>
     </div>
@@ -262,7 +289,8 @@
                 <h4 class="fw-bold mb-0 {{ $netProfit >= 0 ? 'text-dark' : 'text-danger' }}" style="font-size: 1.2rem;">
                     RM {{ number_format($netProfit, 2) }}
                 </h4>
-                <small class="text-muted" style="font-size: 0.76rem;">True Net Profit</small>
+                <small class="text-muted d-block" style="font-size: 0.76rem;">True Net Profit</small>
+                <small class="text-muted" style="font-size: 0.7rem;">Gross: RM {{ number_format($grossProfit, 2) }}</small>
             </div>
         </div>
     </div>
@@ -325,8 +353,30 @@
                             </small>
                         </div>
                     </div>
-                    <div class="fw-bold small text-danger">
-                        -RM {{ number_format($exp->amount, 2) }}
+                    <div class="d-flex align-items-center gap-2">
+                        <div class="fw-bold small text-danger me-1">
+                            -RM {{ number_format($exp->amount, 2) }}
+                        </div>
+                        <button type="button"
+                                class="btn btn-sm btn-light border px-2 py-1"
+                                title="Edit Expense"
+                                data-bs-toggle="modal"
+                                data-bs-target="#editExpenseModal"
+                                data-action="{{ route('expenses.update', $exp->id) }}"
+                                data-category="{{ $exp->category }}"
+                                data-amount="{{ number_format((float) $exp->amount, 2, '.', '') }}"
+                                data-date="{{ \Carbon\Carbon::parse($exp->expense_date ?? $exp->created_at)->toDateString() }}"
+                                data-description="{{ $exp->description }}"
+                                onclick="openEditExpenseModal(this)">
+                            <i class="bi bi-pencil"></i>
+                        </button>
+                        <form action="{{ route('expenses.destroy', $exp->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Delete this operating expense?')">
+                            @csrf
+                            @method('DELETE')
+                            <button type="submit" class="btn btn-sm btn-light border text-danger px-2 py-1" title="Delete Expense">
+                                <i class="bi bi-trash"></i>
+                            </button>
+                        </form>
                     </div>
                 </div>
                 @empty
@@ -411,6 +461,89 @@
 
         <div id="ai-insights-container" class="card p-4 d-none"></div>
 
+        <!-- 3. Chart.js Financial Analytics (Monthly P&L + Top Hardware Categories) -->
+        <div class="row g-4">
+            <div class="col-lg-7">
+                <div class="card p-4 h-100">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <div>
+                            <h6 class="fw-bold mb-0">Monthly Revenue vs. COGS vs. OpEx</h6>
+                            <small class="text-muted">6-month LHDN-valid revenue (ex-SST) and cost trend</small>
+                        </div>
+                        <span class="badge bg-light text-secondary border">Chart.js</span>
+                    </div>
+                    <div style="position: relative; height: 260px;">
+                        <canvas id="monthlyPnlChart"></canvas>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-5">
+                <div class="card p-4 h-100">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <div>
+                            <h6 class="fw-bold mb-0">Top-Selling Hardware Categories</h6>
+                            <small class="text-muted">Sales share by product category</small>
+                        </div>
+                        <span class="badge bg-light text-secondary border">RM Sales</span>
+                    </div>
+                    <div style="position: relative; height: 260px;">
+                        <canvas id="categoryDoughnutChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 4. Track 2 (SME 4.0 & Green Transition): Paperless & Green ESG Impact -->
+        <div class="card p-4" style="border-left: 4px solid #16A34A;">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div>
+                    <span class="badge bg-success bg-opacity-10 text-success fw-bold mb-1">TRACK 2 • SME 4.0 &amp; GREEN TRANSITION</span>
+                    <h6 class="fw-bold mb-0">Paperless &amp; Green ESG Impact</h6>
+                    <small class="text-muted">Quantified paper, printing cost, CO2e, and delivery fuel efficiency from digital MyInvois &amp; Telegram dispatch</small>
+                </div>
+                <span class="badge bg-light text-success border border-success-subtle">Live DB Telemetry</span>
+            </div>
+
+            <div class="row g-3 mb-3">
+                <div class="col-6 col-md-3">
+                    <div class="p-3 rounded-4 bg-success bg-opacity-10 h-100">
+                        <small class="text-muted d-block">Paperless Documents</small>
+                        <h5 class="fw-bold text-success mb-0">{{ number_format($esg['paperless_orders_count']) }}</h5>
+                        <small class="text-muted" style="font-size: 0.72rem;">{{ $esg['sheets_saved'] }} A4/NCR sheets saved</small>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="p-3 rounded-4 bg-primary bg-opacity-10 h-100">
+                        <small class="text-muted d-block">Printing Cost Saved</small>
+                        <h5 class="fw-bold text-primary mb-0">RM {{ number_format($esg['rm_printing_saved'], 2) }}</h5>
+                        <small class="text-muted" style="font-size: 0.72rem;">@ RM {{ number_format((float) config('esg.printing_cost_per_sheet_rm'), 2) }}/sheet</small>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="p-3 rounded-4 bg-info bg-opacity-10 h-100">
+                        <small class="text-muted d-block">Estimated CO2e Avoided</small>
+                        <h5 class="fw-bold text-dark mb-0">{{ number_format($esg['co2_kg_avoided'], 3) }} kg</h5>
+                        <small class="text-muted" style="font-size: 0.72rem;">~{{ number_format($esg['trees_preserved'], 4) }} trees preserved</small>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="p-3 rounded-4 bg-warning bg-opacity-10 h-100">
+                        <small class="text-muted d-block">Lorry Fuel / Delivery</small>
+                        <h5 class="fw-bold text-dark mb-0">RM {{ number_format($esg['fuel_rm_per_delivery'], 2) }}</h5>
+                        <small class="text-muted" style="font-size: 0.72rem;">{{ $esg['site_delivery_orders_count'] }} site deliveries</small>
+                    </div>
+                </div>
+            </div>
+
+            <div class="d-flex flex-wrap gap-3 small text-muted pt-2 border-top">
+                <span><strong class="text-dark">{{ number_format($esg['telegram_dispatches_count']) }}</strong> Telegram PDF Dispatches</span>
+                <span>•</span>
+                <span><strong class="text-dark">{{ number_format($esg['self_service_claims_count']) }}</strong> Self-Service E-Invoice Claims</span>
+                <span>•</span>
+                <span><strong class="text-dark">{{ number_format($esg['consolidated_receipts_count']) }}</strong> Consolidated Receipts</span>
+            </div>
+        </div>
+
     </div>
 
     <!-- RIGHT SUMMARY PANEL (4 COLS) -->
@@ -462,11 +595,19 @@
                 </form>
 
                 <!-- Financial Breakdown (Clean Key-Value Rows) -->
-                <div class="fw-bold small mb-2">Profit & Margin Breakdown</div>
+                <div class="fw-bold small mb-2">Profit &amp; Margin Breakdown</div>
                 <div class="mb-4 pb-2 border-bottom">
                     <div class="kv-summary-row">
-                        <span class="text-muted">Today's Revenue ({{ $todayOrders }} orders)</span>
+                        <span class="text-muted">Today's Net Revenue ({{ $todayOrders }} orders)</span>
                         <span class="fw-bold text-primary">+RM {{ number_format($todayRevenue, 2) }}</span>
+                    </div>
+                    <div class="kv-summary-row">
+                        <span class="text-muted">Net Revenue (ex-SST)</span>
+                        <span class="fw-bold">RM {{ number_format($totalRevenue, 2) }}</span>
+                    </div>
+                    <div class="kv-summary-row">
+                        <span class="text-muted">SST Collected (Payable)</span>
+                        <span class="fw-bold text-secondary">RM {{ number_format($sstCollected, 2) }}</span>
                     </div>
                     <div class="kv-summary-row">
                         <span class="text-muted">Cost of Goods Sold (COGS)</span>
@@ -479,6 +620,10 @@
                     <div class="kv-summary-row">
                         <span class="text-muted">Operating Expenses</span>
                         <span class="fw-bold text-danger">-RM {{ number_format($totalExpenses, 2) }}</span>
+                    </div>
+                    <div class="kv-summary-row border-top pt-2 mt-1">
+                        <span class="fw-bold text-dark">True Net Profit</span>
+                        <span class="fw-bold {{ $netProfit >= 0 ? 'text-success' : 'text-danger' }}">RM {{ number_format($netProfit, 2) }}</span>
                     </div>
                 </div>
             </div>
@@ -559,6 +704,137 @@
         </div>
     </div>
 </div>
+
+<!-- Modal: Edit Shop Operating Expense -->
+<div class="modal fade" id="editExpenseModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow" style="border-radius: 20px;">
+            <div class="modal-header border-0 pb-0">
+                <h6 class="modal-title fw-bold">Edit Shop Operating Expense</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="editExpenseForm" method="POST" action="">
+                @csrf
+                @method('PUT')
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Expense Category</label>
+                        <select name="category" id="edit_expense_category" class="form-select" required>
+                            <option value="TRANSPORT_FUEL">Lorry Fuel / Diesel</option>
+                            <option value="WAGES">Staff Wages</option>
+                            <option value="RENT">Shop Rent</option>
+                            <option value="UTILITIES">Electricity / Water</option>
+                            <option value="MAINTENANCE">Lorry / Forklift Repair</option>
+                            <option value="OTHER">Other Expense</option>
+                        </select>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Amount (RM)</label>
+                            <input type="number" step="0.01" min="0.01" name="amount" id="edit_expense_amount" class="form-control" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Date</label>
+                            <input type="date" name="expense_date" id="edit_expense_date" class="form-control" required>
+                        </div>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">Description / Reference</label>
+                        <input type="text" name="description" id="edit_expense_description" class="form-control" required>
+                    </div>
+                </div>
+                <div class="modal-footer border-0 pt-0">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Update Expense</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script>
+const monthlyPnlData = @json($pnl['monthly_series']);
+const categoryChartData = @json($pnl['category_series']);
+
+function openEditExpenseModal(btn) {
+    document.getElementById('editExpenseForm').action = btn.dataset.action;
+    document.getElementById('edit_expense_category').value = btn.dataset.category;
+    document.getElementById('edit_expense_amount').value = btn.dataset.amount;
+    document.getElementById('edit_expense_date').value = btn.dataset.date;
+    document.getElementById('edit_expense_description').value = btn.dataset.description;
+}
+
+(function initDashboardCharts() {
+    if (typeof Chart === 'undefined') {
+        return;
+    }
+
+    const monthlyCanvas = document.getElementById('monthlyPnlChart');
+    if (monthlyCanvas && monthlyPnlData && Array.isArray(monthlyPnlData.labels)) {
+        new Chart(monthlyCanvas, {
+            type: 'bar',
+            data: {
+                labels: monthlyPnlData.labels,
+                datasets: [
+                    {
+                        label: 'Revenue (ex-SST)',
+                        data: monthlyPnlData.revenue || [],
+                        backgroundColor: 'rgba(37, 99, 235, 0.85)',
+                        borderRadius: 6
+                    },
+                    {
+                        label: 'COGS',
+                        data: monthlyPnlData.cogs || [],
+                        backgroundColor: 'rgba(14, 165, 233, 0.75)',
+                        borderRadius: 6
+                    },
+                    {
+                        label: 'OpEx',
+                        data: monthlyPnlData.opex || [],
+                        backgroundColor: 'rgba(239, 68, 68, 0.78)',
+                        borderRadius: 6
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'bottom' }
+                },
+                scales: {
+                    y: { beginAtZero: true }
+                }
+            }
+        });
+    }
+
+    const categoryCanvas = document.getElementById('categoryDoughnutChart');
+    if (categoryCanvas && categoryChartData) {
+        const hasCategories = Array.isArray(categoryChartData.labels) && categoryChartData.labels.length > 0;
+        new Chart(categoryCanvas, {
+            type: 'doughnut',
+            data: {
+                labels: hasCategories ? categoryChartData.labels : ['No Sales Yet'],
+                datasets: [{
+                    data: hasCategories ? categoryChartData.values : [1],
+                    backgroundColor: hasCategories
+                        ? ['#1D4ED8', '#0284C7', '#16A34A', '#F59E0B', '#7C3AED', '#DC2626', '#0D9488', '#64748B']
+                        : ['#E2E8F0']
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                    legend: { position: 'bottom' }
+                }
+            }
+        });
+    }
+})();
+</script>
 
 <script>
 function renderAiError(container, message) {

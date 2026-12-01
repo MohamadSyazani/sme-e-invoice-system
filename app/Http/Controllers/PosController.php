@@ -33,9 +33,11 @@ class PosController extends Controller
     {
         $validated = $request->validate([
             'raw_text' => 'required|string|max:2000',
+            'mode' => 'nullable|in:direct,estimator',
         ]);
 
-        $result = $this->aiOrderParser->parse((string) $validated['raw_text']);
+        $mode = (string) ($validated['mode'] ?? 'direct');
+        $result = $this->aiOrderParser->parse((string) $validated['raw_text'], $mode);
         $httpStatus = $result['http_status'] ?? 200;
         unset($result['http_status']);
 

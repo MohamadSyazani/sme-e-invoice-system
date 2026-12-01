@@ -248,17 +248,31 @@
             </div>
         @endif
 
-        <!-- AI Contractor WhatsApp / Telegram Order Parser -->
+        <!-- AI Contractor Order Parser & Project Estimator -->
         <div class="ai-parser-card mb-3">
-            <label class="form-label fw-bold small text-white mb-2 d-flex align-items-center gap-2">
-                <i class="bi bi-whatsapp text-info"></i>
-                <span>AI Contractor WhatsApp / Telegram Order Parser</span>
-            </label>
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                <label class="form-label fw-bold small text-white mb-0 d-flex align-items-center gap-2">
+                    <i class="bi bi-whatsapp text-info"></i>
+                    <span id="ai_mode_title">AI Contractor WhatsApp / Telegram Order Parser</span>
+                </label>
+                <div class="btn-group btn-group-sm" role="group" aria-label="AI Assistant Mode">
+                    <button type="button" id="ai_mode_direct" class="btn btn-light fw-semibold text-primary" onclick="setAiMode('direct')">
+                        Direct Order
+                    </button>
+                    <button type="button" id="ai_mode_estimator" class="btn btn-outline-light fw-semibold" onclick="setAiMode('estimator')">
+                        <i class="bi bi-tools me-1"></i>AI Project Estimator
+                    </button>
+                </div>
+            </div>
             <div class="d-flex gap-2">
                 <input type="text" id="ai_order_input" class="form-control ai-parser-input" placeholder="e.g. Boss hantar 10 beg simen YTL, 2 kotak paku pergi site...">
                 <button class="btn btn-sky fw-bold flex-shrink-0 px-3" type="button" id="btn_parse_ai" onclick="parseContractorOrder()">
                     <i class="bi bi-lightning-charge-fill me-1"></i> Parse to Cart
                 </button>
+            </div>
+            <div id="ai_estimator_summary" class="mt-2 p-2 rounded-3 bg-white bg-opacity-10 text-white small d-none">
+                <div class="fw-bold mb-1"><i class="bi bi-stars me-1"></i>Estimated Project Bundle Summary</div>
+                <div id="ai_estimator_summary_text"></div>
             </div>
         </div>
 
@@ -490,6 +504,35 @@
     const catalog = @json($products->keyBy('id'));
     let cart = [];
     let currentPosFilter = 'ALL';
+    let currentAiMode = 'direct';
+
+    function setAiMode(mode) {
+        currentAiMode = mode === 'estimator' ? 'estimator' : 'direct';
+
+        const directBtn = document.getElementById('ai_mode_direct');
+        const estBtn = document.getElementById('ai_mode_estimator');
+        const titleEl = document.getElementById('ai_mode_title');
+        const inputEl = document.getElementById('ai_order_input');
+        const parseBtn = document.getElementById('btn_parse_ai');
+        const summaryBox = document.getElementById('ai_estimator_summary');
+
+        if (currentAiMode === 'estimator') {
+            directBtn.className = 'btn btn-outline-light fw-semibold';
+            estBtn.className = 'btn btn-light fw-semibold text-primary';
+            titleEl.textContent = 'AI Project Estimator (Renovation & Repair Bundle)';
+            inputEl.placeholder = 'e.g. Customer wants to fix a leaking PVC pipe under sink or repaint a 20ft wall...';
+            parseBtn.innerHTML = '<i class="bi bi-stars me-1"></i> Estimate Bundle';
+        } else {
+            directBtn.className = 'btn btn-light fw-semibold text-primary';
+            estBtn.className = 'btn btn-outline-light fw-semibold';
+            titleEl.textContent = 'AI Contractor WhatsApp / Telegram Order Parser';
+            inputEl.placeholder = 'e.g. Boss hantar 10 beg simen YTL, 2 kotak paku pergi site...';
+            parseBtn.innerHTML = '<i class="bi bi-lightning-charge-fill me-1"></i> Parse to Cart';
+            if (summaryBox) {
+                summaryBox.classList.add('d-none');
+            }
+        }
+    }
 
     function escapeHtml(value) {
         return String(value)
@@ -1062,11 +1105,23 @@
                     'Content-Type': 'application/json',
                     'X-CSRF-TOKEN': '{{ csrf_token() }}'
                 },
-                body: JSON.stringify({ raw_text: text })
+                body: JSON.stringify({ raw_text: text, mode: currentAiMode })
             });
 
             const data = await res.json();
+            const summaryBox = document.getElementById('ai_estimator_summary');
+            const summaryText = document.getElementById('ai_estimator_summary_text');
+
             if (data.status === 'success' && Array.isArray(data.items)) {
+                if (summaryBox && summaryText) {
+                    if (currentAiMode === 'estimator' && data.project_summary) {
+                        summaryText.textContent = data.project_summary;
+                        summaryBox.classList.remove('d-none');
+                    } else {
+                        summaryBox.classList.add('d-none');
+                    }
+                }
+
                 if (data.items.length === 0 && (!data.unmatched || data.unmatched.length === 0)) {
                     showPosPopup(
                         'warning',
@@ -1170,7 +1225,9 @@
         }
 
         btn.disabled = false;
-        btn.innerHTML = '<i class="bi bi-lightning-charge-fill me-1"></i> Parse to Cart';
+        btn.innerHTML = currentAiMode === 'estimator'
+            ? '<i class="bi bi-stars me-1"></i> Estimate Bundle'
+            : '<i class="bi bi-lightning-charge-fill me-1"></i> Parse to Cart';
     }
 
     function validateCheckout() {
