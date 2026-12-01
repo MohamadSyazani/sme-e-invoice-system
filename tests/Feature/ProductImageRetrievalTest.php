@@ -413,4 +413,96 @@ class ProductImageRetrievalTest extends TestCase
         $pdfBinary = $pdfService->renderPdfBinary($order);
         $this->assertStringStartsWith('%PDF', $pdfBinary);
     }
+
+    public function test_sku_query_simplification_falls_back_to_core_hardware_phrase_and_cleans_openverse_thumbnails(): void
+    {
+        Cache::flush();
+        $owner = User::factory()->owner()->create();
+
+        config([
+            'services.http.verify_ssl' => true,
+            'services.openverse.api_url' => 'https://api.openverse.org/v1/images/',
+            'services.pixabay.api_key' => '',
+            'services.pexels.api_key' => '',
+        ]);
+
+        Http::fake([
+            'https://api.openverse.org/*' => function ($request) {
+                $q = (string) ($request->data()['q'] ?? '');
+
+                if ($q !== 'Cordless Impact Drill') {
+                    return Http::response(['results' => []], 200);
+                }
+
+                return Http::response([
+                    'results' => [
+                        [
+                            'id' => 'ov-1',
+                            'title' => 'Cordless Drill on Workbench',
+                            'thumbnail' => 'https://api.openverse.org/v1/images/ov-1/thumb/?format=json',
+                            'url' => 'https://upload.wikimedia.org/commons/drill-1.jpg',
+                            'width' => 1200,
+                            'height' => 900,
+                            'source' => 'wikimedia',
+                            'foreign_landing_url' => 'https://commons.wikimedia.org/wiki/File:Drill1.jpg',
+                            'license' => 'cc-by',
+                            'license_version' => '4.0',
+                        ],
+                        [
+                            'id' => 'ov-2',
+                            'title' => 'Impact Drill Kit',
+                            'thumbnail' => 'https://cdn.openverse.org/thumbs/ov-2.jpg?size=400&format=json',
+                            'url' => 'https://upload.wikimedia.org/commons/drill-2.jpg',
+                            'width' => 1000,
+                            'height' => 800,
+                            'source' => 'wikimedia',
+                            'license' => 'cc0',
+                            'license_version' => '1.0',
+                        ],
+                        [
+                            'id' => 'ov-3',
+                            'title' => 'Hammer Drill Empty Thumb',
+                            'thumbnail' => '',
+                            'url' => 'https://upload.wikimedia.org/commons/drill-3.jpg',
+                            'width' => 800,
+                            'height' => 600,
+                            'source' => 'flickr',
+                            'license' => 'by-sa',
+                            'license_version' => '2.0',
+                        ],
+                    ],
+                ], 200);
+            },
+        ]);
+
+        $response = $this->actingAs($owner)
+            ->postJson(route('products.images.search'), [
+                'name' => 'Bosch GSB 120-LI Cordless Impact Drill',
+                'brand' => 'Bosch',
+                'category' => 'General Hardware',
+            ])
+            ->assertOk()
+            ->assertJson([
+                'status' => 'success',
+                'used_fallback_query' => true,
+                'matched_query' => 'Cordless Impact Drill',
+            ]);
+
+        $queriesTried = $response->json('queries_tried');
+        $this->assertSame([
+            'Bosch GSB 120-LI Cordless Impact Drill',
+            'Cordless Impact Drill',
+        ], $queriesTried);
+
+        // Verify ?format=json & &format=json are stripped from thumbnails and empty thumbnail falls back to full_url
+        $candidates = $response->json('candidates');
+        $this->assertCount(3, $candidates);
+        $this->assertSame('https://api.openverse.org/v1/images/ov-1/thumb/', $candidates[0]['thumbnail_url']);
+        $this->assertSame('https://cdn.openverse.org/thumbs/ov-2.jpg?size=400', $candidates[1]['thumbnail_url']);
+        $this->assertSame('https://upload.wikimedia.org/commons/drill-3.jpg', $candidates[2]['thumbnail_url']);
+
+        // Confirm empty [] Tier 0 response was NOT cached
+        $tier0CacheKey = 'product_image_search:openverse:'.sha1(strtolower('Bosch GSB 120-LI Cordless Impact Drill'));
+        $this->assertNull(Cache::get($tier0CacheKey));
+    }
 }

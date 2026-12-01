@@ -68,11 +68,14 @@ class OpenverseImageProvider extends AbstractImageProvider
                 $licenseVersion = trim((string) ($item['license_version'] ?? ''));
                 $licenseLabel = $licenseVersion !== '' ? "{$license} {$licenseVersion}" : $license;
 
+                $fullUrl = (string) ($item['url'] ?? '');
+                $cleanThumbnail = $this->sanitizeThumbnailUrl((string) ($item['thumbnail'] ?? ''), $fullUrl);
+
                 $normalized = $this->buildCandidate(
                     (string) ($item['id'] ?? ''),
                     (string) ($item['title'] ?? ''),
-                    (string) ($item['thumbnail'] ?? ''),
-                    (string) ($item['url'] ?? ''),
+                    $cleanThumbnail,
+                    $fullUrl,
                     (int) ($item['width'] ?? 0),
                     (int) ($item['height'] ?? 0),
                     (string) ($item['source'] ?? 'Openverse'),
@@ -94,5 +97,38 @@ class OpenverseImageProvider extends AbstractImageProvider
 
             return [];
         }
+    }
+
+    private function sanitizeThumbnailUrl(string $thumbnailUrl, string $fullUrl): string
+    {
+        $raw = trim($thumbnailUrl);
+        if ($raw === '') {
+            return trim($fullUrl);
+        }
+
+        $parts = parse_url($raw);
+        if (! is_array($parts) || ! isset($parts['query'])) {
+            return $raw;
+        }
+
+        parse_str($parts['query'], $params);
+        if (! is_array($params) || ! array_key_exists('format', $params)) {
+            return $raw;
+        }
+
+        if (strtolower((string) $params['format']) !== 'json') {
+            return $raw;
+        }
+
+        unset($params['format']);
+
+        $scheme = isset($parts['scheme']) ? $parts['scheme'].'://' : '';
+        $host = $parts['host'] ?? '';
+        $port = isset($parts['port']) ? ':'.$parts['port'] : '';
+        $path = $parts['path'] ?? '';
+        $query = $params !== [] ? '?'.http_build_query($params) : '';
+        $fragment = isset($parts['fragment']) ? '#'.$parts['fragment'] : '';
+
+        return "{$scheme}{$host}{$port}{$path}{$query}{$fragment}";
     }
 }
