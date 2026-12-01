@@ -261,13 +261,28 @@
 
                 @if(Auth::user() && Auth::user()->role === 'OWNER')
                 <li>
-                    <a href="{{ route('products.index') }}" class="rail-link {{ request()->routeIs('products.*') ? 'active' : '' }}" title="Inventory & GRN">
+                    <a href="{{ route('products.index') }}" class="rail-link {{ request()->routeIs('products.index') || request()->routeIs('products.create') || request()->routeIs('products.edit') ? 'active' : '' }}" title="Inventory & GRN">
                         <i class="bi bi-box-seam"></i>
                     </a>
                 </li>
                 <li>
-                    <a href="{{ route('staff.index') }}" class="rail-link {{ request()->routeIs('staff.*') ? 'active' : '' }}" title="Staff & Cashiers">
+                    <a href="{{ route('products.report') }}" class="rail-link {{ request()->routeIs('products.report') ? 'active' : '' }}" title="Inventory Valuation Report">
+                        <i class="bi bi-clipboard-data"></i>
+                    </a>
+                </li>
+                <li>
+                    <a href="{{ route('staff.index') }}" class="rail-link {{ request()->routeIs('staff.index') ? 'active' : '' }}" title="Staff & Cashiers">
                         <i class="bi bi-person-badge"></i>
+                    </a>
+                </li>
+                <li>
+                    <a href="{{ route('staff.audit') }}" class="rail-link {{ request()->routeIs('staff.audit') ? 'active' : '' }}" title="Security Audit Report">
+                        <i class="bi bi-shield-check"></i>
+                    </a>
+                </li>
+                <li>
+                    <a href="{{ route('settings.supplier.edit') }}" class="rail-link {{ request()->routeIs('settings.supplier.*') ? 'active' : '' }}" title="Supplier E-Invoice Config">
+                        <i class="bi bi-building-gear"></i>
                     </a>
                 </li>
                 @endif
@@ -316,7 +331,10 @@
             <li class="nav-item"><a href="{{ route('customers.index') }}" class="nav-link text-dark fw-semibold"><i class="bi bi-person-vcard me-2"></i>Contractors</a></li>
             @if(Auth::user() && Auth::user()->role === 'OWNER')
             <li class="nav-item"><a href="{{ route('products.index') }}" class="nav-link text-dark fw-semibold"><i class="bi bi-box-seam me-2"></i>Inventory</a></li>
+            <li class="nav-item"><a href="{{ route('products.report') }}" class="nav-link text-dark fw-semibold"><i class="bi bi-clipboard-data me-2"></i>Inventory Valuation</a></li>
             <li class="nav-item"><a href="{{ route('staff.index') }}" class="nav-link text-dark fw-semibold"><i class="bi bi-person-badge me-2"></i>Staff & Cashiers</a></li>
+            <li class="nav-item"><a href="{{ route('staff.audit') }}" class="nav-link text-dark fw-semibold"><i class="bi bi-shield-check me-2"></i>Security Audit</a></li>
+            <li class="nav-item"><a href="{{ route('settings.supplier.edit') }}" class="nav-link text-dark fw-semibold"><i class="bi bi-building-gear me-2"></i>Supplier Config</a></li>
             @endif
         </ul>
 

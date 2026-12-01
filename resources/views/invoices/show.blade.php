@@ -157,6 +157,8 @@
         </div>
     </div>
 
+    @php $supplier = \App\Models\SupplierProfile::current(); @endphp
+
     <!-- Printable Invoice / DO Sheet -->
     <div class="invoice-sheet">
         <div class="row g-4 mb-4 pb-4 border-bottom align-items-start">
@@ -166,10 +168,12 @@
                     <div class="rounded-3 d-flex align-items-center justify-content-center bg-primary text-white" style="width: 36px; height: 36px;">
                         <i class="bi bi-grid-fill"></i>
                     </div>
-                    <h4 class="fw-bold mb-0">SME Hardware Hub</h4>
+                    <h4 class="fw-bold mb-0">{{ $supplier->company_name }}</h4>
                 </div>
-                <div class="text-secondary small">Senawang Industrial Park, Negeri Sembilan</div>
-                <div class="text-muted" style="font-size: 0.78rem;">LHDN TIN: C2584910200 &nbsp;•&nbsp; SST Reg: N/A</div>
+                <div class="text-secondary small">{{ $supplier->address }}, {{ $supplier->postcode }} {{ $supplier->city }}</div>
+                <div class="text-muted" style="font-size: 0.78rem;">
+                    LHDN TIN: {{ $supplier->lhdn_tin }} &nbsp;•&nbsp; BRN: {{ $supplier->brn_ssm }} &nbsp;•&nbsp; MSIC: {{ $supplier->msic_code }} &nbsp;•&nbsp; SST Reg: {{ $supplier->sst_reg_no ?: 'N/A' }}
+                </div>
 
                 @if($order->delivery_type === 'SITE_DELIVERY')
                     <div class="dispatch-alert-box mt-3">

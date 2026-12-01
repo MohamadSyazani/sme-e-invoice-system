@@ -2,7 +2,6 @@
 
 @section('content')
 <style>
-    /* Top Search & Filter Bar */
     .inventory-top-bar {
         background: #FFFFFF;
         border-radius: 20px;
@@ -29,6 +28,7 @@
         font-weight: 600;
         cursor: pointer;
         transition: all 0.15s ease;
+        text-decoration: none;
     }
 
     .inventory-filter-pill.active, .inventory-filter-pill:hover {
@@ -37,7 +37,6 @@
         border-color: #BAE6FD;
     }
 
-    /* Product Thumbnail Box */
     .sku-thumb-box {
         width: 44px;
         height: 44px;
@@ -58,7 +57,6 @@
         padding: 3px;
     }
 
-    /* Soft FinTech Pills */
     .soft-pill {
         display: inline-flex;
         align-items: center;
@@ -94,11 +92,16 @@
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
     <div>
         <h4 class="fw-bold mb-0">Hardware Inventory & GRN Stock-In</h4>
-        <small class="text-muted">Manage supplier costs, +8% floor price locks, bulk conversions, and lorry stock arrivals</small>
+        <small class="text-muted">Manage supplier costs, +8% floor price locks, SST classifications, and lorry stock arrivals</small>
     </div>
-    <a href="{{ route('products.create') }}" class="btn btn-primary fw-bold">
-        <i class="bi bi-plus-lg me-1"></i> Add New Hardware SKU
-    </a>
+    <div class="d-flex align-items-center gap-2">
+        <a href="{{ route('products.report') }}" class="btn btn-light border text-dark fw-semibold">
+            <i class="bi bi-clipboard-data text-primary me-1"></i> Valuation & Tax Report
+        </a>
+        <a href="{{ route('products.create') }}" class="btn btn-primary fw-bold">
+            <i class="bi bi-plus-lg me-1"></i> Add New Hardware SKU
+        </a>
+    </div>
 </div>
 
 @if(session('success'))
@@ -124,7 +127,11 @@
         <input type="text" id="inventory_search_input" class="inventory-search-input" placeholder="Search item name, SKU code, or LHDN classification..." oninput="filterInventory()">
     </div>
     <div class="d-flex align-items-center gap-1 flex-wrap">
-        <button type="button" class="inventory-filter-pill active" onclick="setInventoryFilter('ALL', this)">All SKUs</button>
+        <a href="{{ route('products.index', ['status' => 'active']) }}" class="inventory-filter-pill {{ $statusFilter === 'active' ? 'active' : '' }}">Active ({{ $activeCount }})</a>
+        <a href="{{ route('products.index', ['status' => 'archived']) }}" class="inventory-filter-pill {{ $statusFilter === 'archived' ? 'active' : '' }}">Archived ({{ $archivedCount }})</a>
+        <a href="{{ route('products.index', ['status' => 'all']) }}" class="inventory-filter-pill {{ $statusFilter === 'all' ? 'active' : '' }}">All</a>
+
+        <button type="button" class="inventory-filter-pill active ms-1" onclick="setInventoryFilter('ALL', this)">All Matching</button>
         <button type="button" class="inventory-filter-pill" onclick="setInventoryFilter('LOW', this)">Low Stock Alerts</button>
         <button type="button" class="inventory-filter-pill" onclick="setInventoryFilter('BULK', this)">Bulk Enabled</button>
 
@@ -156,9 +163,12 @@
                 @php
                     $isLowStock = $product->stock_quantity <= $product->low_stock_threshold;
                     $hasBulk = !empty($product->bulk_unit_type) && $product->bulk_conversion_rate > 1;
+                    $sstLabel = ($product->sst_type ?? 'NONE') === 'SALES_TAX'
+                        ? 'SST ' . number_format((float) $product->sst_rate, 0) . '%'
+                        : ($product->sst_type ?? 'NONE');
                 @endphp
-                <tr class="inventory-row"
-                    data-search="{{ strtolower($product->name . ' ' . $product->sku . ' ' . $product->lhdn_class_code) }}"
+                <tr class="inventory-row {{ $product->status === 'ARCHIVED' ? 'opacity-75' : '' }}"
+                    data-search="{{ strtolower($product->name . ' ' . $product->sku . ' ' . ($product->lhdn_class_code ?? '022') . ' ' . $sstLabel) }}"
                     data-unit="{{ strtolower($product->unit_type) }}"
                     data-low="{{ $isLowStock ? '1' : '0' }}"
                     data-bulk="{{ $hasBulk ? '1' : '0' }}">
@@ -172,15 +182,20 @@
                                 @endif
                             </div>
                             <div>
-                                <div class="fw-bold">{{ $product->name }}</div>
+                                <div class="fw-bold">
+                                    {{ $product->name }}
+                                    @if($product->status === 'ARCHIVED')
+                                        <span class="badge bg-secondary-subtle text-secondary ms-1">ARCHIVED</span>
+                                    @endif
+                                </div>
                                 <small class="text-muted" style="font-size: 0.74rem;">
-                                    {{ $product->sku }} • Base: {{ $product->unit_type }} • LHDN: {{ $product->lhdn_class_code }}
+                                    {{ $product->sku }} • Base: {{ $product->unit_type }} • LHDN: {{ $product->lhdn_class_code ?? '022' }} • {{ $sstLabel }}
                                 </small>
                             </div>
                         </div>
                     </td>
                     <td class="text-secondary fw-medium">
-                        RM {{ number_format($product->supplier_cost_price, 2) }}
+                        RM {{ number_format((float) $product->supplier_cost_price, 2) }}
                     </td>
                     <td>
                         <span class="soft-pill pill-floor">
@@ -191,7 +206,7 @@
                         <div class="fw-bold text-primary">{{ $product->formatted_retail_price }} <small class="text-muted fw-normal">/ {{ $product->unit_type }}</small></div>
                         @if($hasBulk)
                             <span class="soft-pill pill-bulk mt-1">
-                                Bulk {{ $product->bulk_unit_type }} ({{ $product->bulk_conversion_rate }} {{ $product->unit_type }}): RM {{ number_format($product->bulk_selling_price, 2) }}
+                                Bulk {{ $product->bulk_unit_type }} ({{ $product->bulk_conversion_rate }} {{ $product->unit_type }}): RM {{ number_format((float) $product->bulk_selling_price, 2) }}
                             </span>
                         @endif
                     </td>
@@ -207,28 +222,41 @@
                         @endif
                     </td>
                     <td class="text-end pe-3">
-                        <button class="btn btn-sm btn-primary fw-semibold me-1"
-                                type="button"
-                                data-action="{{ route('products.restock', $product->id) }}"
-                                data-name="{{ $product->name }}"
-                                data-sku="{{ $product->sku }}"
-                                data-unit="{{ $product->unit_type }}"
-                                data-stock="{{ $product->stock_quantity }}"
-                                data-cost="{{ $product->supplier_cost_price }}"
-                                onclick="openGrnModal(this)">
-                            <i class="bi bi-truck me-1"></i> GRN Stock-In
-                        </button>
-                        <form action="{{ route('products.archive', $product->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Archive this product?');">
-                            @csrf
-                            <button type="submit" class="btn btn-sm btn-light border text-danger" title="Archive">
-                                <i class="bi bi-archive"></i>
+                        <a href="{{ route('products.edit', $product->id) }}" class="btn btn-sm btn-light border text-primary fw-semibold me-1" title="Edit SKU">
+                            <i class="bi bi-pencil-square"></i>
+                        </a>
+
+                        @if($product->status === 'ACTIVE')
+                            <button class="btn btn-sm btn-primary fw-semibold me-1"
+                                    type="button"
+                                    data-action="{{ route('products.restock', $product->id) }}"
+                                    data-name="{{ $product->name }}"
+                                    data-sku="{{ $product->sku }}"
+                                    data-unit="{{ $product->unit_type }}"
+                                    data-stock="{{ $product->stock_quantity }}"
+                                    data-cost="{{ $product->supplier_cost_price }}"
+                                    onclick="openGrnModal(this)">
+                                <i class="bi bi-truck me-1"></i> GRN Stock-In
                             </button>
-                        </form>
+                            <form action="{{ route('products.archive', $product->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Archive this product?');">
+                                @csrf
+                                <button type="submit" class="btn btn-sm btn-light border text-danger" title="Archive">
+                                    <i class="bi bi-archive"></i>
+                                </button>
+                            </form>
+                        @else
+                            <form action="{{ route('products.restore', $product->id) }}" method="POST" class="d-inline">
+                                @csrf
+                                <button type="submit" class="btn btn-sm btn-light border text-success fw-semibold" title="Restore SKU">
+                                    <i class="bi bi-arrow-counterclockwise me-1"></i> Restore
+                                </button>
+                            </form>
+                        @endif
                     </td>
                 </tr>
                 @empty
                 <tr>
-                    <td colspan="6" class="text-center py-5 text-muted small">No hardware products in inventory yet.</td>
+                    <td colspan="6" class="text-center py-5 text-muted small">No hardware products found for this filter.</td>
                 </tr>
                 @endforelse
 
@@ -292,7 +320,7 @@
 
     function setInventoryFilter(type, btnEl) {
         currentInventoryFilter = type;
-        document.querySelectorAll('.inventory-filter-pill').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('button.inventory-filter-pill').forEach(b => b.classList.remove('active'));
         btnEl.classList.add('active');
         filterInventory();
     }

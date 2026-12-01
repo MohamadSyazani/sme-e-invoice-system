@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Product;
 use App\Services\GeminiVisionService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 
 class ProductController extends Controller
 {
@@ -12,13 +14,25 @@ class ProductController extends Controller
         private readonly GeminiVisionService $geminiVision,
     ) {}
 
-    public function index()
+    public function index(Request $request)
     {
-        $products = Product::where('status', 'ACTIVE')
-            ->orderBy('stock_quantity', 'asc')
-            ->get();
+        $statusFilter = strtolower((string) $request->query('status', 'active'));
+        if (! in_array($statusFilter, ['active', 'archived', 'all'], true)) {
+            $statusFilter = 'active';
+        }
 
-        return view('products.index', compact('products'));
+        $query = Product::query()->orderBy('stock_quantity', 'asc');
+        if ($statusFilter === 'active') {
+            $query->where('status', 'ACTIVE');
+        } elseif ($statusFilter === 'archived') {
+            $query->where('status', 'ARCHIVED');
+        }
+
+        $products = $query->get();
+        $activeCount = Product::where('status', 'ACTIVE')->count();
+        $archivedCount = Product::where('status', 'ARCHIVED')->count();
+
+        return view('products.index', compact('products', 'statusFilter', 'activeCount', 'archivedCount'));
     }
 
     public function archive(Product $product)
@@ -28,9 +42,26 @@ class ProductController extends Controller
         return redirect()->route('products.index')->with('success', 'Product archived.');
     }
 
+    public function restore(Product $product)
+    {
+        $product->update(['status' => 'ACTIVE']);
+
+        return redirect()->route('products.index', ['status' => 'active'])
+            ->with('success', "Product '{$product->name}' restored to active inventory.");
+    }
+
     public function create()
     {
-        return view('products.create');
+        $lhdnClassOptions = Product::lhdnClassOptions();
+
+        return view('products.create', compact('lhdnClassOptions'));
+    }
+
+    public function edit(Product $product)
+    {
+        $lhdnClassOptions = Product::lhdnClassOptions();
+
+        return view('products.edit', compact('product', 'lhdnClassOptions'));
     }
 
     public function scan(Request $request)
@@ -52,22 +83,8 @@ class ProductController extends Controller
 
     public function store(Request $request)
     {
-        $request->validate([
-            'name' => 'required|string|max:255',
-            'sku' => 'required|string|unique:products',
-            'category' => 'required|string',
-            'unit_type' => 'required|in:PIECE,BAG,KG,METER,BOX,TIN,ROLL,SET',
-            'bulk_unit_type' => 'nullable|string|max:20',
-            'bulk_conversion_rate' => 'nullable|integer|min:2',
-            'supplier_cost_price' => 'required|numeric|min:0',
-            'retail_selling_price' => 'required|numeric|min:0',
-            'bulk_selling_price' => 'nullable|numeric|min:0',
-            'stock_quantity' => 'required|integer|min:0',
-            'low_stock_threshold' => 'required|integer|min:1',
-            'lhdn_class_code' => 'required|string|max:10',
-            'description' => 'nullable|string',
-            'image' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:2048',
-        ]);
+        $validated = $this->validateProduct($request);
+        $sst = $this->normalizeSstAttributes($validated);
 
         $imagePath = null;
         if ($request->hasFile('image')) {
@@ -75,24 +92,63 @@ class ProductController extends Controller
         }
 
         Product::create([
-            'name' => $request->name,
-            'sku' => $request->sku,
-            'category' => $request->category,
-            'unit_type' => $request->unit_type,
-            'bulk_unit_type' => $request->filled('bulk_unit_type') ? strtoupper($request->bulk_unit_type) : null,
-            'bulk_conversion_rate' => $request->bulk_conversion_rate,
-            'supplier_cost_price' => $request->supplier_cost_price,
-            'retail_selling_price' => $request->retail_selling_price,
-            'bulk_selling_price' => $request->bulk_selling_price,
-            'stock_quantity' => $request->stock_quantity,
-            'low_stock_threshold' => $request->low_stock_threshold,
-            'lhdn_class_code' => $request->lhdn_class_code,
-            'description' => $request->description,
+            'name' => $validated['name'],
+            'sku' => $validated['sku'],
+            'category' => $validated['category'],
+            'unit_type' => $validated['unit_type'],
+            'bulk_unit_type' => $request->filled('bulk_unit_type') ? strtoupper((string) $validated['bulk_unit_type']) : null,
+            'bulk_conversion_rate' => $validated['bulk_conversion_rate'] ?? null,
+            'supplier_cost_price' => $validated['supplier_cost_price'],
+            'retail_selling_price' => $validated['retail_selling_price'],
+            'bulk_selling_price' => $validated['bulk_selling_price'] ?? null,
+            'stock_quantity' => $validated['stock_quantity'],
+            'low_stock_threshold' => $validated['low_stock_threshold'],
+            'lhdn_class_code' => $validated['lhdn_class_code'],
+            'sst_type' => $sst['sst_type'],
+            'sst_rate' => $sst['sst_rate'],
+            'sst_exemption_reason' => $sst['sst_exemption_reason'],
+            'description' => $validated['description'] ?? null,
             'image_path' => $imagePath,
             'status' => 'ACTIVE',
         ]);
 
         return redirect()->route('products.index')->with('success', 'Product added with SME unit & margin protection rules.');
+    }
+
+    public function update(Request $request, Product $product)
+    {
+        $validated = $this->validateProduct($request, $product);
+        $sst = $this->normalizeSstAttributes($validated);
+
+        $imagePath = $product->image_path;
+        if ($request->hasFile('image')) {
+            if ($imagePath && Storage::disk('public')->exists($imagePath)) {
+                Storage::disk('public')->delete($imagePath);
+            }
+            $imagePath = $request->file('image')->store('products', 'public');
+        }
+
+        $product->update([
+            'name' => $validated['name'],
+            'sku' => $validated['sku'],
+            'category' => $validated['category'],
+            'unit_type' => $validated['unit_type'],
+            'bulk_unit_type' => $request->filled('bulk_unit_type') ? strtoupper((string) $validated['bulk_unit_type']) : null,
+            'bulk_conversion_rate' => $validated['bulk_conversion_rate'] ?? null,
+            'supplier_cost_price' => $validated['supplier_cost_price'],
+            'retail_selling_price' => $validated['retail_selling_price'],
+            'bulk_selling_price' => $validated['bulk_selling_price'] ?? null,
+            'stock_quantity' => $validated['stock_quantity'],
+            'low_stock_threshold' => $validated['low_stock_threshold'],
+            'lhdn_class_code' => $validated['lhdn_class_code'],
+            'sst_type' => $sst['sst_type'],
+            'sst_rate' => $sst['sst_rate'],
+            'sst_exemption_reason' => $sst['sst_exemption_reason'],
+            'description' => $validated['description'] ?? null,
+            'image_path' => $imagePath,
+        ]);
+
+        return redirect()->route('products.index')->with('success', "Product '{$product->name}' updated successfully.");
     }
 
     public function restock(Request $request, Product $product)
@@ -136,5 +192,179 @@ class ProductController extends Controller
         }
 
         return $redirect;
+    }
+
+    public function report(Request $request)
+    {
+        $activeProducts = Product::where('status', 'ACTIVE')
+            ->orderBy('name', 'asc')
+            ->get();
+
+        if ($request->query('export') === 'csv') {
+            $filename = 'Inventory_Valuation_Tax_Report_'.now()->format('Y_m_d_His').'.csv';
+
+            return response()->stream(function () use ($activeProducts): void {
+                $handle = fopen('php://output', 'w');
+                fputcsv($handle, [
+                    'SKU',
+                    'Product Name',
+                    'Category',
+                    'Base Unit',
+                    'LHDN Class Code',
+                    'SST Type',
+                    'SST Rate (%)',
+                    'Stock Qty',
+                    'Supplier Cost (RM)',
+                    'Retail Price (RM)',
+                    'Cost Valuation (RM)',
+                    'Retail Valuation (RM)',
+                    'Potential Margin (RM)',
+                ]);
+
+                foreach ($activeProducts as $product) {
+                    $costVal = round($product->stock_quantity * (float) $product->supplier_cost_price, 2);
+                    $retailVal = round($product->stock_quantity * (float) $product->retail_selling_price, 2);
+
+                    fputcsv($handle, [
+                        $product->sku,
+                        $product->name,
+                        $product->category,
+                        $product->unit_type,
+                        $product->lhdn_class_code ?? '022',
+                        $product->sst_type ?? 'NONE',
+                        number_format((float) ($product->sst_rate ?? 0), 2, '.', ''),
+                        $product->stock_quantity,
+                        number_format((float) $product->supplier_cost_price, 2, '.', ''),
+                        number_format((float) $product->retail_selling_price, 2, '.', ''),
+                        number_format($costVal, 2, '.', ''),
+                        number_format($retailVal, 2, '.', ''),
+                        number_format($retailVal - $costVal, 2, '.', ''),
+                    ]);
+                }
+
+                fclose($handle);
+            }, 200, [
+                'Content-Type' => 'text/csv',
+                'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+            ]);
+        }
+
+        $totalCostValuation = round((float) $activeProducts->sum(
+            fn (Product $p): float => $p->stock_quantity * (float) $p->supplier_cost_price
+        ), 2);
+
+        $totalRetailValuation = round((float) $activeProducts->sum(
+            fn (Product $p): float => $p->stock_quantity * (float) $p->retail_selling_price
+        ), 2);
+
+        $potentialGrossMargin = round($totalRetailValuation - $totalCostValuation, 2);
+
+        $lowStockItems = $activeProducts
+            ->filter(fn (Product $p): bool => $p->stock_quantity <= $p->low_stock_threshold)
+            ->map(function (Product $p): array {
+                $targetStock = max(1, $p->low_stock_threshold * 2);
+                $reorderQty = max(1, $targetStock - $p->stock_quantity);
+                $reorderCost = round($reorderQty * (float) $p->supplier_cost_price, 2);
+
+                return [
+                    'product' => $p,
+                    'reorder_qty' => $reorderQty,
+                    'reorder_cost' => $reorderCost,
+                ];
+            })
+            ->values();
+
+        $lowStockReorderCost = round((float) $lowStockItems->sum('reorder_cost'), 2);
+
+        $taxBreakdown = $activeProducts
+            ->groupBy(function (Product $p): string {
+                $class = $p->lhdn_class_code ?: '022';
+                $sstType = $p->sst_type ?: 'NONE';
+                $sstRate = number_format((float) ($p->sst_rate ?? 0), 2, '.', '');
+
+                return "{$class}|{$sstType}|{$sstRate}";
+            })
+            ->map(function ($group): array {
+                /** @var Product $sample */
+                $sample = $group->first();
+
+                return [
+                    'lhdn_class_code' => $sample->lhdn_class_code ?: '022',
+                    'sst_type' => $sample->sst_type ?: 'NONE',
+                    'sst_rate' => (float) ($sample->sst_rate ?? 0),
+                    'sku_count' => $group->count(),
+                    'total_units' => (int) $group->sum('stock_quantity'),
+                    'cost_value' => round((float) $group->sum(fn (Product $p): float => $p->stock_quantity * (float) $p->supplier_cost_price), 2),
+                    'retail_value' => round((float) $group->sum(fn (Product $p): float => $p->stock_quantity * (float) $p->retail_selling_price), 2),
+                ];
+            })
+            ->sortBy('lhdn_class_code')
+            ->values();
+
+        return view('products.report', [
+            'activeSkuCount' => $activeProducts->count(),
+            'totalCostValuation' => $totalCostValuation,
+            'totalRetailValuation' => $totalRetailValuation,
+            'potentialGrossMargin' => $potentialGrossMargin,
+            'lowStockItems' => $lowStockItems,
+            'lowStockReorderCost' => $lowStockReorderCost,
+            'taxBreakdown' => $taxBreakdown,
+        ]);
+    }
+
+    /**
+     * Validate create/update payload with retail >= cost and SST rules.
+     *
+     * @return array<string, mixed>
+     */
+    private function validateProduct(Request $request, ?Product $product = null): array
+    {
+        return $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'sku' => [
+                'required',
+                'string',
+                'max:50',
+                $product ? Rule::unique('products', 'sku')->ignore($product->id) : Rule::unique('products', 'sku'),
+            ],
+            'category' => ['required', 'string', 'max:100'],
+            'unit_type' => ['required', 'in:PIECE,BAG,KG,METER,BOX,TIN,ROLL,SET'],
+            'bulk_unit_type' => ['nullable', 'string', 'max:20'],
+            'bulk_conversion_rate' => ['nullable', 'integer', 'min:2'],
+            'supplier_cost_price' => ['required', 'numeric', 'min:0'],
+            'retail_selling_price' => ['required', 'numeric', 'min:0', 'gte:supplier_cost_price'],
+            'bulk_selling_price' => ['nullable', 'numeric', 'min:0'],
+            'stock_quantity' => ['required', 'integer', 'min:0'],
+            'low_stock_threshold' => ['required', 'integer', 'min:1'],
+            'lhdn_class_code' => ['required', 'string', 'max:10'],
+            'sst_type' => ['nullable', 'in:NONE,SALES_TAX,EXEMPT'],
+            'sst_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'sst_exemption_reason' => ['nullable', 'string', 'max:255', 'required_if:sst_type,EXEMPT'],
+            'description' => ['nullable', 'string'],
+            'image' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:2048'],
+        ]);
+    }
+
+    /**
+     * Normalize SST fields so NONE/EXEMPT always persist a 0.00 tax rate.
+     *
+     * @param  array<string, mixed>  $validated
+     * @return array{sst_type: string, sst_rate: float, sst_exemption_reason: ?string}
+     */
+    private function normalizeSstAttributes(array $validated): array
+    {
+        $sstType = $validated['sst_type'] ?? 'NONE';
+        $sstRate = $sstType === 'SALES_TAX'
+            ? round((float) ($validated['sst_rate'] ?? 0), 2)
+            : 0.00;
+        $exemptionReason = $sstType === 'EXEMPT'
+            ? trim((string) ($validated['sst_exemption_reason'] ?? ''))
+            : null;
+
+        return [
+            'sst_type' => $sstType,
+            'sst_rate' => $sstRate,
+            'sst_exemption_reason' => $exemptionReason !== '' ? $exemptionReason : null,
+        ];
     }
 }

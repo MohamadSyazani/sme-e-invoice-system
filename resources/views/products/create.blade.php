@@ -158,7 +158,32 @@
             </div>
             <div class="col-md-2">
                 <label class="form-label small fw-semibold">LHDN Class Code</label>
-                <input type="text" name="lhdn_class_code" class="form-control" value="{{ old('lhdn_class_code', '022') }}" required>
+                <select name="lhdn_class_code" class="form-select" required>
+                    @foreach($lhdnClassOptions as $code => $label)
+                        <option value="{{ $code }}" {{ old('lhdn_class_code', '022') == $code ? 'selected' : '' }}>
+                            {{ $label }}
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+        </div>
+
+        <div class="row g-3 mb-4">
+            <div class="col-md-4">
+                <label class="form-label small fw-semibold">SST Tax Treatment</label>
+                <select name="sst_type" id="sst_type_select" class="form-select" onchange="toggleSstFields()">
+                    <option value="NONE" {{ old('sst_type', 'NONE') === 'NONE' ? 'selected' : '' }}>NONE (Non-SST / Standard)</option>
+                    <option value="SALES_TAX" {{ old('sst_type') === 'SALES_TAX' ? 'selected' : '' }}>SALES_TAX (Taxable %)</option>
+                    <option value="EXEMPT" {{ old('sst_type') === 'EXEMPT' ? 'selected' : '' }}>EXEMPT (SST Exempted)</option>
+                </select>
+            </div>
+            <div class="col-md-3" id="sst_rate_group">
+                <label class="form-label small fw-semibold">SST Rate (%)</label>
+                <input type="number" step="0.01" min="0" max="100" name="sst_rate" id="sst_rate_input" class="form-control" value="{{ old('sst_rate', '0.00') }}">
+            </div>
+            <div class="col-md-5" id="sst_exemption_group">
+                <label class="form-label small fw-semibold">SST Exemption Reason (Required if Exempt)</label>
+                <input type="text" name="sst_exemption_reason" id="sst_exemption_input" class="form-control" value="{{ old('sst_exemption_reason') }}" placeholder="e.g. Building material exemption schedule">
             </div>
         </div>
 
@@ -260,6 +285,31 @@
             label.innerText = 'POS Floor Lock (+8%): RM 0.00';
         }
     }
-    document.addEventListener('DOMContentLoaded', updateFloorPreview);
+    function toggleSstFields() {
+        const type = document.getElementById('sst_type_select').value;
+        const rateInput = document.getElementById('sst_rate_input');
+        const exemptionInput = document.getElementById('sst_exemption_input');
+
+        if (type === 'SALES_TAX') {
+            rateInput.disabled = false;
+            exemptionInput.disabled = true;
+            exemptionInput.required = false;
+        } else if (type === 'EXEMPT') {
+            rateInput.value = '0.00';
+            rateInput.disabled = true;
+            exemptionInput.disabled = false;
+            exemptionInput.required = true;
+        } else {
+            rateInput.value = '0.00';
+            rateInput.disabled = true;
+            exemptionInput.disabled = true;
+            exemptionInput.required = false;
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        updateFloorPreview();
+        toggleSstFields();
+    });
 </script>
 @endsection

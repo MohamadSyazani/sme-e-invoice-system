@@ -35,17 +35,32 @@
         background-color: #DCFCE7;
         color: #15803D;
     }
+
+    .pill-active {
+        background-color: #DCFCE7;
+        color: #15803D;
+    }
+
+    .pill-inactive {
+        background-color: #FEE2E2;
+        color: #DC2626;
+    }
 </style>
 
 <!-- Header Row -->
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
     <div>
         <h4 class="fw-bold mb-0">Staff & Cashier Accounts</h4>
-        <small class="text-muted">Manage POS terminal logins and role permissions</small>
+        <small class="text-muted">Manage POS terminal logins, role permissions, and account activation ({{ $activeCount }} active • {{ $inactiveCount }} inactive)</small>
     </div>
-    <button class="btn btn-primary fw-bold" data-bs-toggle="modal" data-bs-target="#newStaffModal">
-        <i class="bi bi-person-plus-fill me-1"></i> Add Cashier / Staff
-    </button>
+    <div class="d-flex align-items-center gap-2">
+        <a href="{{ route('staff.audit') }}" class="btn btn-light border text-dark fw-semibold">
+            <i class="bi bi-shield-check text-primary me-1"></i> Security Audit Report
+        </a>
+        <button class="btn btn-primary fw-bold" data-bs-toggle="modal" data-bs-target="#newStaffModal">
+            <i class="bi bi-person-plus-fill me-1"></i> Add Cashier / Staff
+        </button>
+    </div>
 </div>
 
 @if(session('success'))
@@ -68,13 +83,14 @@
                     <th class="ps-3">Staff Name</th>
                     <th>Login Username</th>
                     <th>System Role</th>
+                    <th>Status</th>
                     <th>Created Date</th>
-                    <th class="text-end pe-3">Action</th>
+                    <th class="text-end pe-3">Actions</th>
                 </tr>
             </thead>
             <tbody>
                 @foreach($staff as $member)
-                <tr>
+                <tr class="{{ $member->status === 'INACTIVE' ? 'opacity-75' : '' }}">
                     <td class="ps-3">
                         <div class="d-flex align-items-center gap-3">
                             <div class="staff-avatar">
@@ -97,20 +113,50 @@
                             {{ $member->role }}
                         </span>
                     </td>
+                    <td>
+                        <span class="soft-pill {{ $member->status === 'ACTIVE' ? 'pill-active' : 'pill-inactive' }}">
+                            <i class="bi {{ $member->status === 'ACTIVE' ? 'bi-check-circle-fill' : 'bi-slash-circle-fill' }}"></i>
+                            {{ $member->status }}
+                        </span>
+                    </td>
                     <td class="text-muted small">
                         {{ $member->created_at ? $member->created_at->format('d M Y') : 'N/A' }}
                     </td>
                     <td class="text-end pe-3">
+                        <button type="button"
+                                class="btn btn-sm btn-light border text-primary fw-semibold me-1"
+                                data-action="{{ route('staff.update', $member->id) }}"
+                                data-name="{{ $member->name }}"
+                                data-username="{{ $member->username }}"
+                                data-role="{{ $member->role }}"
+                                onclick="openEditStaffModal(this)"
+                                title="Edit Staff">
+                            <i class="bi bi-pencil-square"></i> Edit
+                        </button>
+
                         @if($member->id !== Auth::id())
-                            <form action="{{ route('staff.destroy', $member->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Remove staff account {{ $member->username }}?');">
+                            <form action="{{ route('staff.toggle-status', $member->id) }}" method="POST" class="d-inline me-1">
                                 @csrf
-                                @method('DELETE')
-                                <button type="submit" class="btn btn-sm btn-light border text-danger">
-                                    <i class="bi bi-trash"></i>
+                                @method('PATCH')
+                                <button type="submit"
+                                        class="btn btn-sm btn-light border {{ $member->status === 'ACTIVE' ? 'text-warning' : 'text-success' }} fw-semibold"
+                                        title="{{ $member->status === 'ACTIVE' ? 'Deactivate' : 'Reactivate' }}">
+                                    <i class="bi {{ $member->status === 'ACTIVE' ? 'bi-pause-circle' : 'bi-play-circle' }}"></i>
+                                    {{ $member->status === 'ACTIVE' ? 'Deactivate' : 'Activate' }}
                                 </button>
                             </form>
+
+                            @if($member->status === 'ACTIVE')
+                                <form action="{{ route('staff.destroy', $member->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Deactivate staff account {{ $member->username }}?');">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit" class="btn btn-sm btn-light border text-danger" title="Soft-Deactivate">
+                                        <i class="bi bi-person-x"></i>
+                                    </button>
+                                </form>
+                            @endif
                         @else
-                            <span class="text-muted small">—</span>
+                            <span class="text-muted small ms-1">—</span>
                         @endif
                     </td>
                 </tr>
@@ -120,7 +166,7 @@
     </div>
 </div>
 
-<!-- Modal: Register Cashier / Staff -->
+<!-- Modal 1: Register Cashier / Staff -->
 <div class="modal fade" id="newStaffModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content border-0 shadow" style="border-radius: 20px;">
@@ -161,4 +207,59 @@
         </div>
     </div>
 </div>
+
+<!-- Modal 2: Edit Staff Account -->
+<div class="modal fade" id="editStaffModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow" style="border-radius: 20px;">
+            <form id="editStaffForm" method="POST">
+                @csrf
+                @method('PUT')
+                <div class="modal-header border-0 pb-0">
+                    <h6 class="modal-title fw-bold">Edit Staff Account & Role</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Full Name</label>
+                        <input type="text" name="name" id="editStaffName" class="form-control" required>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Login Username</label>
+                            <input type="text" name="username" id="editStaffUsername" class="form-control" required>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Role Permission</label>
+                            <select name="role" id="editStaffRole" class="form-select" required>
+                                <option value="CASHIER">CASHIER</option>
+                                <option value="OWNER">OWNER</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label small fw-semibold">New Password (Optional)</label>
+                        <input type="password" name="password" class="form-control" placeholder="Leave blank to keep current password" minlength="6">
+                    </div>
+                </div>
+                <div class="modal-footer border-0 pt-0">
+                    <button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary fw-bold">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+    function openEditStaffModal(btnEl) {
+        document.getElementById('editStaffForm').action = btnEl.dataset.action;
+        document.getElementById('editStaffName').value = btnEl.dataset.name;
+        document.getElementById('editStaffUsername').value = btnEl.dataset.username;
+        document.getElementById('editStaffRole').value = btnEl.dataset.role;
+
+        const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('editStaffModal'));
+        modal.show();
+    }
+</script>
 @endsection

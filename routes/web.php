@@ -7,6 +7,7 @@ use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\StaffController;
+use App\Http\Controllers\SupplierProfileController;
 use App\Http\Middleware\OwnerAccess;
 use Illuminate\Support\Facades\Route;
 
@@ -26,18 +27,28 @@ Route::middleware('auth')->group(function () {
         Route::get('/dashboard/export-csv', [DashboardController::class, 'exportCsv'])->name('dashboard.export.csv');
 
         Route::get('/products', [ProductController::class, 'index'])->name('products.index');
+        Route::get('/products/report', [ProductController::class, 'report'])->name('products.report');
         Route::get('/products/create', [ProductController::class, 'create'])->name('products.create');
         Route::post('/products/scan', [ProductController::class, 'scan'])->name('products.scan');
         Route::post('/products', [ProductController::class, 'store'])->name('products.store');
+        Route::get('/products/{product}/edit', [ProductController::class, 'edit'])->name('products.edit');
+        Route::put('/products/{product}', [ProductController::class, 'update'])->name('products.update');
         Route::post('/products/{product}/archive', [ProductController::class, 'archive'])->name('products.archive');
+        Route::post('/products/{product}/restore', [ProductController::class, 'restore'])->name('products.restore');
         Route::post('/products/{product}/restock', [ProductController::class, 'restock'])->name('products.restock');
 
         Route::post('/customers', [CustomerController::class, 'store'])->name('customers.store');
         Route::post('/customers/{customer}/repay', [CustomerController::class, 'repayDebt'])->name('customers.repay');
 
         Route::get('/staff', [StaffController::class, 'index'])->name('staff.index');
+        Route::get('/staff/audit-report', [StaffController::class, 'auditReport'])->name('staff.audit');
         Route::post('/staff', [StaffController::class, 'store'])->name('staff.store');
+        Route::put('/staff/{user}', [StaffController::class, 'update'])->name('staff.update');
+        Route::patch('/staff/{user}/toggle-status', [StaffController::class, 'toggleStatus'])->name('staff.toggle-status');
         Route::delete('/staff/{id}', [StaffController::class, 'destroy'])->name('staff.destroy');
+
+        Route::get('/settings/supplier', [SupplierProfileController::class, 'edit'])->name('settings.supplier.edit');
+        Route::put('/settings/supplier', [SupplierProfileController::class, 'update'])->name('settings.supplier.update');
     });
 
     Route::get('/pos', [PosController::class, 'index'])->name('pos');

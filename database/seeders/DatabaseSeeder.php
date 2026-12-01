@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\Customer;
+use App\Models\SupplierProfile;
 use App\Models\User;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
@@ -49,5 +50,26 @@ class DatabaseSeeder extends Seeder
                 'loyalty_points' => 0,
             ]
         );
+
+        if (SupplierProfile::query()->doesntExist()) {
+            SupplierProfile::create([
+                'company_name' => 'SME Hardware Hub Sdn Bhd',
+                'lhdn_tin' => 'C2584910200',
+                'brn_ssm' => '202401012345',
+                'sst_reg_no' => null,
+                'msic_code' => '47520',
+                'business_activity' => 'Retail sale of hardware, paints and glass in specialized stores',
+                'address' => 'No. 18, Jalan Perusahaan 2, Senawang Industrial Park',
+                'postcode' => '70450',
+                'city' => 'Seremban',
+                'state_code' => '05',
+                'phone' => '06-6778899',
+                'email' => 'accounts@smehardware.my',
+                'default_sst_rate' => 0.00,
+                'einvoice_auto_threshold' => 100.00,
+                'simulate_validation_error' => false,
+                'simulated_error_code' => null,
+            ]);
+        }
     }
 }

@@ -113,6 +113,9 @@ class StaffRouteAccessTest extends TestCase
             ->delete("/staff/{$newCashier->id}")
             ->assertRedirect();
 
-        $this->assertDatabaseMissing('users', ['id' => $newCashier->id]);
+        $this->assertDatabaseHas('users', [
+            'id' => $newCashier->id,
+            'status' => 'INACTIVE',
+        ]);
     }
 }

@@ -99,13 +99,14 @@
     </style>
 </head>
 <body>
+    @php $supplier = \App\Models\SupplierProfile::current(); @endphp
 
     <table class="header-table">
         <tr>
             <td style="width: 55%; vertical-align: top;">
-                <div class="brand-title">SME Hardware Hub</div>
-                <div class="muted">Senawang Industrial Park, 70450 Seremban, Negeri Sembilan</div>
-                <div class="muted">LHDN TIN: C2584910200 &nbsp;|&nbsp; Class Code: 022</div>
+                <div class="brand-title">{{ $supplier->company_name }}</div>
+                <div class="muted">{{ $supplier->address }}, {{ $supplier->postcode }} {{ $supplier->city }}</div>
+                <div class="muted">LHDN TIN: {{ $supplier->lhdn_tin }} &nbsp;|&nbsp; BRN: {{ $supplier->brn_ssm }} &nbsp;|&nbsp; MSIC: {{ $supplier->msic_code }} &nbsp;|&nbsp; SST: {{ $supplier->sst_reg_no ?: 'N/A' }}</div>
 
                 @if($order->delivery_type === 'SITE_DELIVERY')
                     <div style="margin-top: 10px; padding: 8px; background: #FEF2F2; border: 1px solid #FECACA; border-radius: 6px;">
@@ -209,7 +210,7 @@
     </div>
 
     <div class="footer">
-        Computer-generated Official E-Invoice • SME Hardware Hub (Senawang Branch) • No signature required.
+        Computer-generated Official E-Invoice • {{ $supplier->company_name }} • No signature required.
     </div>
 
 </body>
