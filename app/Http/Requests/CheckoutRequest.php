@@ -25,6 +25,7 @@ class CheckoutRequest extends FormRequest
             'payment_method' => 'CASH',
             'delivery_type' => 'COUNTER_PICKUP',
             'invoice_type' => 'STANDARD_RECEIPT',
+            'redeem_points' => 0,
         ];
 
         foreach ($defaults as $field => $default) {
@@ -55,6 +56,7 @@ class CheckoutRequest extends FormRequest
             'delivery_type' => ['required', 'string', 'in:COUNTER_PICKUP,SITE_DELIVERY'],
             'delivery_address' => ['nullable', 'string', 'max:500', 'required_if:delivery_type,SITE_DELIVERY'],
             'invoice_type' => ['required', 'string', 'in:STANDARD_RECEIPT,LHDN_EINVOICE'],
+            'redeem_points' => ['nullable', 'integer', 'min:0'],
             'raw_ai_prompt' => ['nullable', 'string', 'max:2000'],
             'telegram_chat_id' => ['nullable', 'string', 'max:100'],
         ];

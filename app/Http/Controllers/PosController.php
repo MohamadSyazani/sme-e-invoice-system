@@ -8,22 +8,25 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
 use App\Services\AiOrderParserService;
+use App\Services\LoyaltyService;
 use App\Services\TelegramDispatchService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use InvalidArgumentException;
 
 class PosController extends Controller
 {
     public function __construct(
         private readonly AiOrderParserService $aiOrderParser,
         private readonly TelegramDispatchService $telegramDispatcher,
+        private readonly LoyaltyService $loyaltyService,
     ) {}
 
     public function index()
     {
         $products = Product::where('status', 'ACTIVE')->get();
-        $customers = Customer::orderBy('name', 'asc')->get();
+        $customers = Customer::where('status', 'ACTIVE')->orderBy('name', 'asc')->get();
 
         return view('pos.index', compact('products', 'customers'));
     }
@@ -51,6 +54,7 @@ class PosController extends Controller
         $deliveryType = $validated['delivery_type'];
         $deliveryAddress = isset($validated['delivery_address']) ? trim((string) $validated['delivery_address']) : null;
         $invoiceType = $validated['invoice_type'];
+        $requestedRedeemPoints = (int) ($validated['redeem_points'] ?? 0);
         $rawAiPrompt = $validated['raw_ai_prompt'] ?? null;
         $customTelegramChatId = trim((string) ($validated['telegram_chat_id'] ?? ''));
 
@@ -60,7 +64,8 @@ class PosController extends Controller
 
         DB::beginTransaction();
         try {
-            $totalAmount = 0;
+            $subtotal = 0.0;
+            $taxAmount = 0.0;
             $customer = null;
 
             if (! empty($customerId)) {
@@ -81,7 +86,12 @@ class PosController extends Controller
             $order = Order::create([
                 'user_id' => Auth::id(),
                 'customer_id' => $customer ? $customer->id : null,
+                'subtotal' => 0,
+                'discount_amount' => 0,
+                'tax_amount' => 0,
                 'total_amount' => 0,
+                'points_earned' => 0,
+                'points_redeemed' => 0,
                 'payment_method' => $paymentStatus === 'CREDIT_HUTANG' ? 'CREDIT_TERM' : $paymentMethod,
                 'payment_status' => $paymentStatus,
                 'delivery_type' => $deliveryType,
@@ -119,8 +129,13 @@ class PosController extends Controller
                     throw new \Exception("Margin Guardrail Triggered: {$product->name} ({$unitSold}) cannot be sold below RM ".number_format($minSafePrice, 2).' (Cost + 8%).');
                 }
 
-                $subtotal = round($negotiatedPrice * $qty, 2);
-                $totalAmount += $subtotal;
+                $lineSubtotal = round($negotiatedPrice * $qty, 2);
+                $lineTax = ($product->sst_type === 'SALES_TAX' && (float) $product->sst_rate > 0)
+                    ? round($lineSubtotal * ((float) $product->sst_rate / 100), 2)
+                    : 0.00;
+
+                $subtotal += $lineSubtotal;
+                $taxAmount += $lineTax;
 
                 OrderItem::create([
                     'order_id' => $order->id,
@@ -129,24 +144,60 @@ class PosController extends Controller
                     'unit_sold' => $unitSold,
                     'recorded_cost_price' => $unitCostSnapshot,
                     'unit_price' => $negotiatedPrice,
-                    'subtotal' => $subtotal,
+                    'subtotal' => $lineSubtotal,
                 ]);
 
                 $product->decrement('stock_quantity', $rawStockDeduction);
             }
 
+            $pointsRedeemed = 0;
+            $discountAmount = 0.00;
+
+            if ($requestedRedeemPoints > 0) {
+                if (! $customer || $customer->isDefaultWalkIn()) {
+                    throw new InvalidArgumentException('Loyalty point redemption requires a registered customer account.');
+                }
+
+                $redemption = $this->loyaltyService->calculateRedemption(
+                    $requestedRedeemPoints,
+                    (int) $customer->loyalty_points,
+                    round($subtotal, 2)
+                );
+
+                $pointsRedeemed = $redemption['points_redeemed'];
+                $discountAmount = $redemption['discount_amount'];
+
+                if ($pointsRedeemed > 0) {
+                    $customer->decrement('loyalty_points', $pointsRedeemed);
+                }
+            }
+
+            $subtotal = round($subtotal, 2);
+            $taxAmount = round($taxAmount, 2);
+            $totalAmount = round(max(0, $subtotal - $discountAmount) + $taxAmount, 2);
+            $pointsEarned = 0;
+
             if ($paymentStatus === 'CREDIT_HUTANG') {
                 $projectedDebt = $customer->current_debt + $totalAmount;
                 if ($projectedDebt > $customer->credit_limit) {
-                    throw new \Exception('HUTANG GATEKEEPER BLOCKED: Order total (RM '.number_format($totalAmount, 2).") pushes {$customer->name}'s debt to RM ".number_format($projectedDebt, 2).', exceeding their RM '.number_format($customer->credit_limit, 2).' credit limit!');
+                    throw new \Exception('HUTANG GATEKEEPER BLOCKED: Order total (RM '.number_format($totalAmount, 2).") pushes {$customer->name}'s debt to RM ".number_format($projectedDebt, 2).', exceeding their RM '.number_format((float) $customer->credit_limit, 2).' credit limit!');
                 }
                 $customer->increment('current_debt', $totalAmount);
             } elseif ($customer) {
-                $pointsEarned = floor($totalAmount / 10);
-                $customer->increment('loyalty_points', $pointsEarned);
+                $pointsEarned = $this->loyaltyService->calculateEarnedPoints($subtotal);
+                if ($pointsEarned > 0) {
+                    $customer->increment('loyalty_points', $pointsEarned);
+                }
             }
 
-            $order->update(['total_amount' => $totalAmount]);
+            $order->update([
+                'subtotal' => $subtotal,
+                'discount_amount' => $discountAmount,
+                'tax_amount' => $taxAmount,
+                'total_amount' => $totalAmount,
+                'points_earned' => $pointsEarned,
+                'points_redeemed' => $pointsRedeemed,
+            ]);
 
             DB::commit();
 
@@ -161,6 +212,14 @@ class PosController extends Controller
                 : 'Order processed successfully!';
 
             return redirect()->route('invoice.show', $order->id)->with('success', $successMsg);
+        } catch (InvalidArgumentException $e) {
+            DB::rollBack();
+
+            if ($request->expectsJson()) {
+                return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
+            }
+
+            return back()->withErrors(['redeem_points' => $e->getMessage()])->with('error', $e->getMessage());
         } catch (\Exception $e) {
             DB::rollBack();
 

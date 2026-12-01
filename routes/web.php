@@ -37,8 +37,10 @@ Route::middleware('auth')->group(function () {
         Route::post('/products/{product}/restore', [ProductController::class, 'restore'])->name('products.restore');
         Route::post('/products/{product}/restock', [ProductController::class, 'restock'])->name('products.restock');
 
-        Route::post('/customers', [CustomerController::class, 'store'])->name('customers.store');
+        Route::get('/customers/report', [CustomerController::class, 'report'])->name('customers.report');
         Route::post('/customers/{customer}/repay', [CustomerController::class, 'repayDebt'])->name('customers.repay');
+        Route::post('/customers/{customer}/archive', [CustomerController::class, 'archive'])->name('customers.archive');
+        Route::post('/customers/{customer}/restore', [CustomerController::class, 'restore'])->name('customers.restore');
 
         Route::get('/staff', [StaffController::class, 'index'])->name('staff.index');
         Route::get('/staff/audit-report', [StaffController::class, 'auditReport'])->name('staff.audit');
@@ -60,4 +62,6 @@ Route::middleware('auth')->group(function () {
     Route::get('/invoice/{order}', [InvoiceController::class, 'show'])->name('invoice.show');
 
     Route::get('/customers', [CustomerController::class, 'index'])->name('customers.index');
+    Route::post('/customers', [CustomerController::class, 'store'])->name('customers.store');
+    Route::put('/customers/{customer}', [CustomerController::class, 'update'])->name('customers.update');
 });

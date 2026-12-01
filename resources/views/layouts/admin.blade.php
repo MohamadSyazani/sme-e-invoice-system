@@ -261,6 +261,11 @@
 
                 @if(Auth::user() && Auth::user()->role === 'OWNER')
                 <li>
+                    <a href="{{ route('customers.report') }}" class="rail-link {{ request()->routeIs('customers.report') ? 'active' : '' }}" title="Buyer Tax & Credit Report">
+                        <i class="bi bi-file-earmark-bar-graph"></i>
+                    </a>
+                </li>
+                <li>
                     <a href="{{ route('products.index') }}" class="rail-link {{ request()->routeIs('products.index') || request()->routeIs('products.create') || request()->routeIs('products.edit') ? 'active' : '' }}" title="Inventory & GRN">
                         <i class="bi bi-box-seam"></i>
                     </a>
@@ -330,6 +335,7 @@
             <li class="nav-item"><a href="{{ route('orders.index') }}" class="nav-link text-dark fw-semibold"><i class="bi bi-receipt me-2"></i>Orders & Lorry DO</a></li>
             <li class="nav-item"><a href="{{ route('customers.index') }}" class="nav-link text-dark fw-semibold"><i class="bi bi-person-vcard me-2"></i>Contractors</a></li>
             @if(Auth::user() && Auth::user()->role === 'OWNER')
+            <li class="nav-item"><a href="{{ route('customers.report') }}" class="nav-link text-dark fw-semibold"><i class="bi bi-file-earmark-bar-graph me-2"></i>Buyer Compliance</a></li>
             <li class="nav-item"><a href="{{ route('products.index') }}" class="nav-link text-dark fw-semibold"><i class="bi bi-box-seam me-2"></i>Inventory</a></li>
             <li class="nav-item"><a href="{{ route('products.report') }}" class="nav-link text-dark fw-semibold"><i class="bi bi-clipboard-data me-2"></i>Inventory Valuation</a></li>
             <li class="nav-item"><a href="{{ route('staff.index') }}" class="nav-link text-dark fw-semibold"><i class="bi bi-person-badge me-2"></i>Staff & Cashiers</a></li>

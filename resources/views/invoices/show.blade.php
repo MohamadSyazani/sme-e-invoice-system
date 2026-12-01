@@ -212,6 +212,14 @@
                         <div class="small">
                             <span class="text-muted d-block" style="font-size: 0.7rem;">CUSTOMER / CONTRACTOR</span>
                             <strong>{{ $order->customer->name }}</strong> <span class="text-muted">({{ $order->customer->phone }})</span>
+                            @if($order->customer->lhdn_tin)
+                                <div class="text-muted mt-1" style="font-size: 0.73rem;">
+                                    TIN: <code>{{ $order->customer->lhdn_tin }}</code>
+                                    @if($order->customer->id_type && $order->customer->id_value)
+                                        &nbsp;•&nbsp; {{ $order->customer->id_type }}: {{ $order->customer->id_value }}
+                                    @endif
+                                </div>
+                            @endif
                             @if($order->customer->telegram_chat_id)
                                 <div class="text-info fw-semibold mt-1" style="font-size: 0.73rem;">
                                     <i class="bi bi-telegram me-1"></i>Telegram ID: {{ $order->customer->telegram_chat_id }}
@@ -220,11 +228,14 @@
                         </div>
                         @if($order->payment_status === 'CREDIT_HUTANG')
                             <div class="text-danger fw-bold mt-1 price-col" style="font-size: 0.78rem;">
-                                Updated Account Debt: RM {{ number_format($order->customer->current_debt, 2) }}
+                                Updated Account Debt: RM {{ number_format((float) $order->customer->current_debt, 2) }}
                             </div>
                         @else
                             <div class="text-success fw-bold mt-1 price-col" style="font-size: 0.78rem;">
-                                Loyalty Points Earned: +{{ floor($order->total_amount / 10) }}
+                                Loyalty Points Earned: +{{ $order->points_earned ?: floor($order->total_amount / 10) }}
+                                @if((int) $order->points_redeemed > 0)
+                                    &nbsp;•&nbsp; Redeemed: -{{ $order->points_redeemed }} pts
+                                @endif
                             </div>
                         @endif
                     </div>
@@ -278,14 +289,33 @@
                 @endif
             </div>
             <div class="col-sm-5">
+                @php
+                    $displaySubtotal = ((float) $order->subtotal) > 0 ? (float) $order->subtotal : (float) $order->total_amount;
+                @endphp
                 <div class="info-sub-box">
-                    <div class="d-flex justify-content-between align-items-center mb-2">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
                         <span class="text-muted small fw-semibold">Payment Status</span>
                         <span class="fw-bold small">{{ $order->payment_status }} ({{ $order->payment_method }})</span>
                     </div>
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="text-muted small">Subtotal</span>
+                        <span class="fw-semibold small">RM {{ number_format($displaySubtotal, 2) }}</span>
+                    </div>
+                    @if((float) $order->discount_amount > 0)
+                    <div class="d-flex justify-content-between align-items-center mb-1 text-success">
+                        <span class="small">Loyalty Discount ({{ $order->points_redeemed }} pts)</span>
+                        <span class="fw-semibold small">-RM {{ number_format((float) $order->discount_amount, 2) }}</span>
+                    </div>
+                    @endif
+                    @if((float) $order->tax_amount > 0)
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="text-muted small">SST Tax</span>
+                        <span class="fw-semibold small">+RM {{ number_format((float) $order->tax_amount, 2) }}</span>
+                    </div>
+                    @endif
                     <div class="d-flex justify-content-between align-items-center pt-2 border-top">
                         <span class="fw-bold">Total Amount</span>
-                        <span class="fs-4 fw-bold text-primary">RM {{ number_format($order->total_amount, 2) }}</span>
+                        <span class="fs-4 fw-bold text-primary">RM {{ number_format((float) $order->total_amount, 2) }}</span>
                     </div>
                 </div>
             </div>

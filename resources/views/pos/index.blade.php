@@ -366,17 +366,30 @@
                     <div class="mb-2">
                         <label class="form-label-pos">1. Customer / Contractor Account</label>
                         <select name="customer_id" id="customer_select" class="form-select form-select-sm" onchange="updateCreditBanner()">
-                            <option value="" data-type="WALK_IN" data-limit="0" data-debt="0">Walk-in Customer (Cash Only)</option>
+                            <option value="" data-type="WALK_IN" data-limit="0" data-debt="0" data-points="0" data-walkin="1">Walk-in Customer (Cash Only)</option>
                             @foreach($customers as $customer)
                                 <option value="{{ $customer->id }}"
                                         data-type="{{ $customer->customer_type }}"
                                         data-limit="{{ $customer->credit_limit }}"
-                                        data-debt="{{ $customer->current_debt }}">
-                                    [{{ $customer->customer_type }}] {{ $customer->name }} (Debt: RM {{ number_format($customer->current_debt, 2) }} / Limit: RM {{ number_format($customer->credit_limit, 2) }})
+                                        data-debt="{{ $customer->current_debt }}"
+                                        data-points="{{ $customer->loyalty_points }}"
+                                        data-walkin="{{ $customer->isDefaultWalkIn() ? '1' : '0' }}">
+                                    [{{ $customer->customer_type }}] {{ $customer->name }} (Debt: RM {{ number_format((float) $customer->current_debt, 2) }} / Pts: {{ $customer->loyalty_points }})
                                 </option>
                             @endforeach
                         </select>
                         <div id="credit_banner" class="small mt-1 d-none p-2 rounded-3"></div>
+                    </div>
+
+                    <div id="loyalty_redeem_box" class="mb-2 p-2 rounded-3 bg-warning bg-opacity-10 border border-warning-subtle d-none">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="small fw-bold text-dark"><i class="bi bi-star-fill text-warning me-1"></i>Loyalty Points</span>
+                            <span class="small fw-bold text-primary" id="available_points_label">0 pts</span>
+                        </div>
+                        <div class="d-flex align-items-center gap-2">
+                            <input type="number" name="redeem_points" id="redeem_points_input" class="form-control form-control-sm" min="0" step="100" value="0" oninput="updateCartUI()" placeholder="Redeem (100 = RM 10)">
+                            <span class="small text-muted flex-shrink-0">100 pts = RM 10</span>
+                        </div>
                     </div>
 
                     <div class="row g-2 mb-2">
@@ -413,9 +426,23 @@
                         <input type="text" name="delivery_address" id="delivery_address_input" class="form-control form-control-sm mt-2 d-none" placeholder="Enter Site Address & Supervisor Phone for Lorry Driver...">
                     </div>
 
-                    <div class="d-flex justify-content-between align-items-center my-2 pt-2 border-top">
-                        <span class="fw-bold text-secondary small">Grand Total</span>
-                        <span class="fw-bold fs-4 text-primary" id="cart-total">RM 0.00</span>
+                    <div class="my-2 pt-2 border-top small">
+                        <div class="d-flex justify-content-between text-muted">
+                            <span>Subtotal</span>
+                            <span id="cart-subtotal">RM 0.00</span>
+                        </div>
+                        <div class="d-flex justify-content-between text-success d-none" id="cart-discount-row">
+                            <span>Loyalty Discount</span>
+                            <span id="cart-discount">-RM 0.00</span>
+                        </div>
+                        <div class="d-flex justify-content-between text-muted d-none" id="cart-tax-row">
+                            <span>SST Tax</span>
+                            <span id="cart-tax">+RM 0.00</span>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center mt-1">
+                            <span class="fw-bold text-secondary">Grand Total</span>
+                            <span class="fw-bold fs-4 text-primary" id="cart-total">RM 0.00</span>
+                        </div>
                     </div>
 
                     <button type="submit" id="btn_checkout" class="btn btn-primary w-100 fw-bold py-2">
@@ -832,10 +859,40 @@
         updateCartUI();
     }
 
+    function computePosTotals() {
+        let subtotal = 0;
+        let taxTotal = 0;
+
+        cart.forEach(item => {
+            const lineSubtotal = Number((item.price * item.qty).toFixed(2));
+            subtotal += lineSubtotal;
+            const p = catalog[item.id];
+            if (p && p.sst_type === 'SALES_TAX' && Number(p.sst_rate) > 0) {
+                taxTotal += Number((lineSubtotal * (Number(p.sst_rate) / 100)).toFixed(2));
+            }
+        });
+
+        const select = document.getElementById('customer_select');
+        const opt = select.options[select.selectedIndex];
+        const availablePts = opt ? (parseInt(opt.dataset.points || '0', 10) || 0) : 0;
+        const isWalkIn = !opt || !opt.value || opt.dataset.walkin === '1';
+
+        const redeemInput = document.getElementById('redeem_points_input');
+        let requestedPts = redeemInput && !isWalkIn ? (parseInt(redeemInput.value || '0', 10) || 0) : 0;
+        if (requestedPts < 0 || requestedPts % 100 !== 0 || requestedPts > availablePts) {
+            requestedPts = 0;
+        }
+        const maxSubtotalBlocks = Math.floor(subtotal / 10);
+        const usableBlocks = Math.min(Math.floor(requestedPts / 100), maxSubtotalBlocks);
+        const discount = Number((usableBlocks * 10).toFixed(2));
+        const grandTotal = Number((Math.max(0, subtotal - discount) + taxTotal).toFixed(2));
+
+        return { subtotal, discount, taxTotal, grandTotal };
+    }
+
     function updateCartUI() {
         let container = document.getElementById('cart-items');
         let totalDisplay = document.getElementById('cart-total');
-        let total = 0;
 
         container.innerHTML = '';
 
@@ -849,7 +906,6 @@
 
         cart.forEach((item, index) => {
             let subtotal = item.price * item.qty;
-            total += subtotal;
             const safeName = escapeHtml(item.name);
             const safeUnit = escapeHtml(item.unit_label);
 
@@ -887,14 +943,25 @@
             `;
         });
 
-        totalDisplay.innerText = 'RM ' + total.toFixed(2);
+        const totals = computePosTotals();
+        document.getElementById('cart-subtotal').innerText = 'RM ' + totals.subtotal.toFixed(2);
+
+        const discountRow = document.getElementById('cart-discount-row');
+        document.getElementById('cart-discount').innerText = '-RM ' + totals.discount.toFixed(2);
+        discountRow.classList.toggle('d-none', totals.discount <= 0);
+
+        const taxRow = document.getElementById('cart-tax-row');
+        document.getElementById('cart-tax').innerText = '+RM ' + totals.taxTotal.toFixed(2);
+        taxRow.classList.toggle('d-none', totals.taxTotal <= 0);
+
+        totalDisplay.innerText = 'RM ' + totals.grandTotal.toFixed(2);
         document.getElementById('cart_data_input').value = JSON.stringify(cart);
-        updateCreditBanner(total);
+        updateCreditBanner(totals.grandTotal);
     }
 
     function updateCreditBanner(currentTotal = null) {
         if (currentTotal === null) {
-            currentTotal = cart.reduce((sum, i) => sum + (i.price * i.qty), 0);
+            currentTotal = computePosTotals().grandTotal;
         }
 
         const select = document.getElementById('customer_select');
@@ -902,6 +969,23 @@
         const paymentStatus = document.getElementById('payment_status_select').value;
         const banner = document.getElementById('credit_banner');
         const checkoutBtn = document.getElementById('btn_checkout');
+        const loyaltyBox = document.getElementById('loyalty_redeem_box');
+        const redeemInput = document.getElementById('redeem_points_input');
+        const pointsLabel = document.getElementById('available_points_label');
+
+        const isWalkIn = !opt.value || opt.dataset.walkin === '1';
+        const pts = parseInt(opt.dataset.points || '0', 10) || 0;
+
+        if (loyaltyBox) {
+            if (!isWalkIn) {
+                loyaltyBox.classList.remove('d-none');
+                pointsLabel.innerText = `${pts} pts (Max RM ${(Math.floor(pts / 100) * 10).toFixed(2)})`;
+                redeemInput.max = pts;
+            } else {
+                loyaltyBox.classList.add('d-none');
+                redeemInput.value = 0;
+            }
+        }
 
         if (!opt.value) {
             banner.className = 'small mt-1 d-none';

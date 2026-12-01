@@ -145,6 +145,9 @@
                     </div>
                     @if($order->customer)
                         <div class="muted">Phone: {{ $order->customer->phone }}{{ $order->customer->email ? ' | ' . $order->customer->email : '' }}</div>
+                        @if($order->customer->lhdn_tin)
+                            <div class="muted">TIN: {{ $order->customer->lhdn_tin }}{{ ($order->customer->id_type && $order->customer->id_value) ? ' | ' . $order->customer->id_type . ': ' . $order->customer->id_value : '' }}</div>
+                        @endif
                     @endif
                 </td>
                 <td style="width: 40%; text-align: right; vertical-align: middle;">
@@ -156,7 +159,10 @@
                     @elseif($order->customer)
                         <div class="muted" style="font-size: 10px;">LOYALTY POINTS EARNED</div>
                         <div style="font-size: 13px; font-weight: bold; color: #15803D;">
-                            +{{ floor($order->total_amount / 10) }} pts
+                            +{{ $order->points_earned ?: floor($order->total_amount / 10) }} pts
+                            @if((int) $order->points_redeemed > 0)
+                                ({{ $order->points_redeemed }} redeemed)
+                            @endif
                         </div>
                     @endif
                 </td>
@@ -190,6 +196,9 @@
         </tbody>
     </table>
 
+    @php
+        $pdfSubtotal = ((float) $order->subtotal) > 0 ? (float) $order->subtotal : (float) $order->total_amount;
+    @endphp
     <div class="total-box">
         <table style="width: 100%;">
             <tr>
@@ -201,9 +210,25 @@
                 <td class="text-right" style="padding-top: 4px;"><strong>{{ $order->payment_status }}</strong></td>
             </tr>
             <tr>
+                <td class="muted" style="padding-top: 4px;">Subtotal:</td>
+                <td class="text-right" style="padding-top: 4px;">RM {{ number_format($pdfSubtotal, 2) }}</td>
+            </tr>
+            @if((float) $order->discount_amount > 0)
+            <tr>
+                <td class="muted" style="padding-top: 4px; color: #15803D;">Loyalty Discount ({{ $order->points_redeemed }} pts):</td>
+                <td class="text-right" style="padding-top: 4px; color: #15803D;">-RM {{ number_format((float) $order->discount_amount, 2) }}</td>
+            </tr>
+            @endif
+            @if((float) $order->tax_amount > 0)
+            <tr>
+                <td class="muted" style="padding-top: 4px;">SST Tax:</td>
+                <td class="text-right" style="padding-top: 4px;">+RM {{ number_format((float) $order->tax_amount, 2) }}</td>
+            </tr>
+            @endif
+            <tr>
                 <td style="padding-top: 10px; border-top: 1px solid #CBD5E1; font-weight: bold; font-size: 14px;">Grand Total:</td>
                 <td class="text-right" style="padding-top: 10px; border-top: 1px solid #CBD5E1; font-weight: bold; font-size: 16px; color: #1D4ED8;">
-                    RM {{ number_format($order->total_amount, 2) }}
+                    RM {{ number_format((float) $order->total_amount, 2) }}
                 </td>
             </tr>
         </table>

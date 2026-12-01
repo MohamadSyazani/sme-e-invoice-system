@@ -38,16 +38,18 @@ class DatabaseSeeder extends Seeder
             ]
         );
 
-        Customer::firstOrCreate(
+        Customer::updateOrCreate(
             ['phone' => '000-0000000'],
             [
                 'name' => 'Walk-In Customer',
                 'email' => null,
                 'telegram_chat_id' => null,
+                'lhdn_tin' => 'EI00000000010',
                 'customer_type' => 'WALK_IN',
                 'credit_limit' => 0.00,
                 'current_debt' => 0.00,
                 'loyalty_points' => 0,
+                'status' => 'ACTIVE',
             ]
         );
 
