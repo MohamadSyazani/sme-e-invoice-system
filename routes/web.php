@@ -1,11 +1,15 @@
 <?php
 
+use App\Http\Controllers\AdjustmentNoteController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\ConsolidatedEinvoiceController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\EinvoiceRequestController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\ProductController;
+use App\Http\Controllers\PublicEinvoiceRequestController;
 use App\Http\Controllers\PublicVerificationController;
 use App\Http\Controllers\StaffController;
 use App\Http\Controllers\SupplierProfileController;
@@ -22,6 +26,13 @@ Route::get('/verify/{uuid}', [PublicVerificationController::class, 'show'])
     ->middleware('throttle:30,1')
     ->name('invoice.verify');
 
+Route::get('/claim/{token}', [PublicEinvoiceRequestController::class, 'show'])
+    ->middleware('throttle:20,1')
+    ->name('portal.claim.show');
+Route::post('/claim/{token}', [PublicEinvoiceRequestController::class, 'store'])
+    ->middleware('throttle:20,1')
+    ->name('portal.claim.store');
+
 Route::middleware('auth')->group(function () {
 
     Route::middleware([OwnerAccess::class])->group(function () {
@@ -30,6 +41,10 @@ Route::middleware('auth')->group(function () {
         Route::post('/dashboard/expenses', [DashboardController::class, 'storeExpense'])->name('dashboard.expenses.store');
         Route::post('/dashboard/lhdn-consolidate', [DashboardController::class, 'consolidateLhdn'])->name('dashboard.lhdn.consolidate');
         Route::get('/dashboard/export-csv', [DashboardController::class, 'exportCsv'])->name('dashboard.export.csv');
+
+        Route::get('/consolidation', [ConsolidatedEinvoiceController::class, 'index'])->name('consolidation.index');
+        Route::post('/consolidation/submit', [ConsolidatedEinvoiceController::class, 'submit'])->name('consolidation.submit');
+        Route::get('/consolidation/{batch}/ubl', [ConsolidatedEinvoiceController::class, 'ubl'])->name('consolidation.ubl');
 
         Route::get('/products', [ProductController::class, 'index'])->name('products.index');
         Route::get('/products/report', [ProductController::class, 'report'])->name('products.report');
@@ -70,8 +85,13 @@ Route::middleware('auth')->group(function () {
     Route::get('/invoice/{order}/ubl', [InvoiceController::class, 'downloadUbl'])->name('invoice.ubl');
     Route::post('/invoice/{order}/resubmit', [InvoiceController::class, 'resubmit'])->name('invoice.resubmit');
     Route::post('/invoice/{order}/cancel', [InvoiceController::class, 'cancel'])->name('invoice.cancel');
+    Route::get('/invoice/{order}/adjust', [AdjustmentNoteController::class, 'create'])->name('invoice.adjust.create');
+    Route::post('/invoice/{order}/adjust', [AdjustmentNoteController::class, 'store'])->name('invoice.adjust.store');
 
     Route::get('/customers', [CustomerController::class, 'index'])->name('customers.index');
     Route::post('/customers', [CustomerController::class, 'store'])->name('customers.store');
     Route::put('/customers/{customer}', [CustomerController::class, 'update'])->name('customers.update');
+    Route::get('/customers/einvoice-requests', [EinvoiceRequestController::class, 'index'])->name('customers.einvoice-requests.index');
+    Route::post('/customers/einvoice-requests/{einvoiceRequest}/approve', [EinvoiceRequestController::class, 'approve'])->name('customers.einvoice-requests.approve');
+    Route::post('/customers/einvoice-requests/{einvoiceRequest}/reject', [EinvoiceRequestController::class, 'reject'])->name('customers.einvoice-requests.reject');
 });

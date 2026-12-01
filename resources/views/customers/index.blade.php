@@ -108,6 +108,9 @@
         <small class="text-muted">Manage Malaysian LHDN TIN/BRN tax profiles, contractor Hutang exposure, and loyalty points</small>
     </div>
     <div class="d-flex align-items-center gap-2">
+        <a href="{{ route('customers.einvoice-requests.index') }}" class="btn btn-light border text-dark fw-semibold">
+            <i class="bi bi-inbox text-primary me-1"></i> Self-Service Claims
+        </a>
         @if(Auth::user()->role === 'OWNER')
         <a href="{{ route('customers.report') }}" class="btn btn-light border text-dark fw-semibold">
             <i class="bi bi-clipboard2-data text-primary me-1"></i> Compliance Report

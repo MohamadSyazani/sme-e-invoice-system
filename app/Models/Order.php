@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Order extends Model
 {
@@ -26,6 +27,10 @@ class Order extends Model
         'delivery_address',
         'invoice_type',
         'document_type_code',
+        'original_order_id',
+        'original_lhdn_uuid',
+        'adjustment_reason',
+        'consolidated_batch_id',
         'lhdn_status',
         'lhdn_uin',
         'lhdn_uuid',
@@ -74,6 +79,31 @@ class Order extends Model
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
+    }
+
+    public function originalOrder(): BelongsTo
+    {
+        return $this->belongsTo(Order::class, 'original_order_id');
+    }
+
+    public function adjustmentNotes(): HasMany
+    {
+        return $this->hasMany(Order::class, 'original_order_id')->orderByDesc('created_at');
+    }
+
+    public function einvoiceRequests(): HasMany
+    {
+        return $this->hasMany(EinvoiceRequest::class);
+    }
+
+    public function einvoiceRequest(): HasOne
+    {
+        return $this->hasOne(EinvoiceRequest::class)->latestOfMany();
+    }
+
+    public function consolidatedBatch(): BelongsTo
+    {
+        return $this->belongsTo(ConsolidatedBatch::class, 'consolidated_batch_id');
     }
 
     /**

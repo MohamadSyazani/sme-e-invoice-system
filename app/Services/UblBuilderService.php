@@ -71,18 +71,33 @@ class UblBuilderService
             ];
         })->all();
 
+        $invoicePayload = [
+            'ID' => [['_' => $invoiceNo]],
+            'UUID' => [['_' => $order->lhdn_uuid]],
+            'LongID' => [['_' => $order->lhdn_long_id]],
+            'IssueDate' => [['_' => $issueTimestamp->format('Y-m-d')]],
+            'IssueTime' => [['_' => $issueTimestamp->format('H:i:s\Z')]],
+            'InvoiceTypeCode' => [['_' => $order->document_type_code ?: '01', 'listVersionID' => '1.0']],
+            'DocumentCurrencyCode' => [['_' => 'MYR']],
+        ];
+
+        if (! empty($order->original_lhdn_uuid)) {
+            $originalNo = $order->original_order_id
+                ? 'INV-'.str_pad((string) $order->original_order_id, 6, '0', STR_PAD_LEFT)
+                : 'INV-ORIG';
+            $invoicePayload['BillingReference'] = [[
+                'InvoiceDocumentReference' => [[
+                    'ID' => [['_' => $originalNo]],
+                    'UUID' => [['_' => $order->original_lhdn_uuid]],
+                ]],
+            ]];
+        }
+
         return [
             '_D' => 'urn:oasis:names:specification:ubl:schema:xsd:Invoice-2',
             '_A' => 'urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2',
             '_B' => 'urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2',
-            'Invoice' => [[
-                'ID' => [['_' => $invoiceNo]],
-                'UUID' => [['_' => $order->lhdn_uuid]],
-                'LongID' => [['_' => $order->lhdn_long_id]],
-                'IssueDate' => [['_' => $issueTimestamp->format('Y-m-d')]],
-                'IssueTime' => [['_' => $issueTimestamp->format('H:i:s\Z')]],
-                'InvoiceTypeCode' => [['_' => $order->document_type_code ?: '01', 'listVersionID' => '1.0']],
-                'DocumentCurrencyCode' => [['_' => 'MYR']],
+            'Invoice' => [array_merge($invoicePayload, [
                 'AccountingSupplierParty' => [[
                     'Party' => [[
                         'IndustryClassificationCode' => [['_' => $supplier->msic_code, 'name' => $supplier->business_activity]],
@@ -136,7 +151,7 @@ class UblBuilderService
                     'PayableAmount' => [['_' => round($grandTotal, 2), 'currencyID' => 'MYR']],
                 ]],
                 'InvoiceLine' => $lines,
-            ]],
+            ])],
         ];
     }
 
@@ -171,6 +186,16 @@ class UblBuilderService
         $typeCode->setAttribute('listVersionID', '1.0');
 
         $this->appendTextElement($dom, $root, $cbcNs, 'cbc:DocumentCurrencyCode', 'MYR');
+
+        if (! empty($invoice['BillingReference'][0]['InvoiceDocumentReference'][0])) {
+            $refData = $invoice['BillingReference'][0]['InvoiceDocumentReference'][0];
+            $billingRef = $dom->createElementNS($cacNs, 'cac:BillingReference');
+            $root->appendChild($billingRef);
+            $invDocRef = $dom->createElementNS($cacNs, 'cac:InvoiceDocumentReference');
+            $billingRef->appendChild($invDocRef);
+            $this->appendTextElement($dom, $invDocRef, $cbcNs, 'cbc:ID', (string) $refData['ID'][0]['_']);
+            $this->appendTextElement($dom, $invDocRef, $cbcNs, 'cbc:UUID', (string) $refData['UUID'][0]['_']);
+        }
 
         // Supplier Party
         $supplierData = $invoice['AccountingSupplierParty'][0]['Party'][0];

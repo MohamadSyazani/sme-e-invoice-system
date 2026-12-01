@@ -259,12 +259,22 @@
                 </li>
 
                 <li>
-                    <a href="{{ route('customers.index') }}" class="rail-link {{ request()->routeIs('customers.*') ? 'active' : '' }}" title="Contractors (Hutang)">
+                    <a href="{{ route('customers.index') }}" class="rail-link {{ request()->routeIs('customers.index') ? 'active' : '' }}" title="Contractors (Hutang)">
                         <i class="bi bi-person-vcard"></i>
+                    </a>
+                </li>
+                <li>
+                    <a href="{{ route('customers.einvoice-requests.index') }}" class="rail-link {{ request()->routeIs('customers.einvoice-requests.*') ? 'active' : '' }}" title="Self-Service E-Invoice Claims">
+                        <i class="bi bi-inbox"></i>
                     </a>
                 </li>
 
                 @if(Auth::user() && Auth::user()->role === 'OWNER')
+                <li>
+                    <a href="{{ route('consolidation.index') }}" class="rail-link {{ request()->routeIs('consolidation.*') ? 'active' : '' }}" title="Monthly Consolidation Batcher">
+                        <i class="bi bi-layers"></i>
+                    </a>
+                </li>
                 <li>
                     <a href="{{ route('customers.report') }}" class="rail-link {{ request()->routeIs('customers.report') ? 'active' : '' }}" title="Buyer Tax & Credit Report">
                         <i class="bi bi-file-earmark-bar-graph"></i>
@@ -340,7 +350,9 @@
             <li class="nav-item"><a href="{{ route('orders.index') }}" class="nav-link text-dark fw-semibold"><i class="bi bi-receipt me-2"></i>Orders & Lorry DO</a></li>
             <li class="nav-item"><a href="{{ route('orders.report') }}" class="nav-link text-dark fw-semibold"><i class="bi bi-journal-check me-2"></i>Daily Issuance Report</a></li>
             <li class="nav-item"><a href="{{ route('customers.index') }}" class="nav-link text-dark fw-semibold"><i class="bi bi-person-vcard me-2"></i>Contractors</a></li>
+            <li class="nav-item"><a href="{{ route('customers.einvoice-requests.index') }}" class="nav-link text-dark fw-semibold"><i class="bi bi-inbox me-2"></i>Self-Service Claims</a></li>
             @if(Auth::user() && Auth::user()->role === 'OWNER')
+            <li class="nav-item"><a href="{{ route('consolidation.index') }}" class="nav-link text-dark fw-semibold"><i class="bi bi-layers me-2"></i>Monthly Consolidation</a></li>
             <li class="nav-item"><a href="{{ route('customers.report') }}" class="nav-link text-dark fw-semibold"><i class="bi bi-file-earmark-bar-graph me-2"></i>Buyer Compliance</a></li>
             <li class="nav-item"><a href="{{ route('products.index') }}" class="nav-link text-dark fw-semibold"><i class="bi bi-box-seam me-2"></i>Inventory</a></li>
             <li class="nav-item"><a href="{{ route('products.report') }}" class="nav-link text-dark fw-semibold"><i class="bi bi-clipboard-data me-2"></i>Inventory Valuation</a></li>

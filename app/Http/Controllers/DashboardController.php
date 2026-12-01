@@ -8,7 +8,9 @@ use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\ShopExpense;
 use App\Services\AiInsightsService;
+use App\Services\ConsolidatedEinvoiceService;
 use Carbon\Carbon;
+use DomainException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -17,6 +19,7 @@ class DashboardController extends Controller
 {
     public function __construct(
         private readonly AiInsightsService $aiInsights,
+        private readonly ConsolidatedEinvoiceService $consolidationService,
     ) {}
 
     public function index()
@@ -93,27 +96,20 @@ class DashboardController extends Controller
         return redirect()->route('dashboard')->with('success', 'Operating expense recorded and deducted from Net Profit.');
     }
 
-    public function consolidateLhdn()
+    public function consolidateLhdn(Request $request)
     {
-        $pendingOrders = Order::where('lhdn_status', 'PENDING_CONSOLIDATION')->get();
+        $period = (string) ($request->input('period') ?: now()->format('Y-m'));
 
-        if ($pendingOrders->isEmpty()) {
-            return redirect()->route('dashboard')->with('error', 'No pending walk-in receipts require LHDN consolidation.');
+        try {
+            $batch = $this->consolidationService->createBatch($period, (int) Auth::id());
+
+            return redirect()->route('dashboard')->with(
+                'success',
+                "LHDN MyInvois Consolidation Complete! {$batch->receipt_count} walk-in receipts (RM ".number_format((float) $batch->total_grand, 2).") submitted under Batch UIN: {$batch->batch_uin}."
+            );
+        } catch (DomainException $e) {
+            return redirect()->route('dashboard')->with('error', $e->getMessage());
         }
-
-        $batchUin = 'UIN-CONSOL-'.now()->format('Ym').'-'.strtoupper(substr(uniqid(), -5));
-        $count = $pendingOrders->count();
-        $totalVal = $pendingOrders->sum('total_amount');
-
-        Order::where('lhdn_status', 'PENDING_CONSOLIDATION')->update([
-            'lhdn_status' => 'CONSOLIDATED',
-            'lhdn_uin' => $batchUin,
-        ]);
-
-        return redirect()->route('dashboard')->with(
-            'success',
-            "LHDN MyInvois Consolidation Complete! {$count} walk-in receipts (RM ".number_format($totalVal, 2).") submitted under Batch UIN: {$batchUin}."
-        );
     }
 
     public function exportCsv()

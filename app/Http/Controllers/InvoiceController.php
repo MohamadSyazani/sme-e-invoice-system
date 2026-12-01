@@ -41,7 +41,7 @@ class InvoiceController extends Controller
 
     public function show($id)
     {
-        $order = Order::with(['items.product', 'customer', 'user'])->findOrFail($id);
+        $order = Order::with(['items.product', 'customer', 'user', 'adjustmentNotes', 'originalOrder'])->findOrFail($id);
         $qrTargetUrl = $this->pdfService->qrTargetUrl($order);
         $qrDataUri = $this->pdfService->qrCodeDataUri($order);
 

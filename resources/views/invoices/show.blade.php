@@ -172,6 +172,12 @@
         </div>
 
         <div class="d-flex align-items-center gap-2">
+            @if(($order->document_type_code ?? '01') === '01' && in_array($order->lhdn_status, ['VALID', 'VALIDATED'], true) && !empty($order->lhdn_uuid))
+                <a href="{{ route('invoice.adjust.create', $order->id) }}" class="btn btn-outline-primary fw-bold">
+                    <i class="bi bi-file-diff me-1"></i> Issue Credit / Debit / Refund Note
+                </a>
+            @endif
+
             @if(in_array($order->lhdn_status, ['DRAFT', 'INVALID'], true))
                 <form action="{{ route('invoice.resubmit', $order->id) }}" method="POST" class="d-inline">
                     @csrf
@@ -240,9 +246,26 @@
 
             <!-- Right: Document Title, Metadata & Customer Box -->
             <div class="col-sm-6 text-sm-end">
-                <h4 class="fw-bold text-primary mb-2" id="doc-title">
-                    {{ $order->invoice_type === 'LHDN_EINVOICE' ? 'LHDN VALIDATED E-INVOICE' : 'STANDARD RECEIPT / INVOICE' }}
-                </h4>
+                @php
+                    $docTitle = match($order->document_type_code ?? '01') {
+                        '02' => 'LHDN CREDIT NOTE (02)',
+                        '03' => 'LHDN DEBIT NOTE (03)',
+                        '04' => 'LHDN REFUND NOTE (04)',
+                        default => $order->invoice_type === 'LHDN_EINVOICE' ? 'LHDN VALIDATED E-INVOICE' : 'STANDARD RECEIPT / INVOICE',
+                    };
+                @endphp
+                <h4 class="fw-bold text-primary mb-2" id="doc-title">{{ $docTitle }}</h4>
+                @if($order->original_order_id)
+                    <div class="small mb-1 price-col">
+                        <span class="text-muted">Parent Invoice:</span>
+                        <a href="{{ route('invoice.show', $order->original_order_id) }}" class="fw-bold text-primary text-decoration-none">
+                            #{{ str_pad($order->original_order_id, 6, '0', STR_PAD_LEFT) }}
+                        </a>
+                        @if($order->original_lhdn_uuid)
+                            <div class="text-muted" style="font-size: 0.7rem;">Ref UUID: <code>{{ $order->original_lhdn_uuid }}</code></div>
+                        @endif
+                    </div>
+                @endif
                 <div class="small mb-1"><span class="text-muted">Order / Ref No:</span> <strong class="text-dark">#{{ str_pad($order->id, 6, '0', STR_PAD_LEFT) }}</strong></div>
                 <div class="small mb-1"><span class="text-muted">Date:</span> <strong class="text-dark">{{ $order->created_at->format('d M Y, h:i A') }}</strong></div>
                 <div class="small mb-2"><span class="text-muted">Issued By:</span> <strong class="text-dark">{{ $order->user->name ?? 'Staff' }}</strong></div>
@@ -390,6 +413,41 @@
                 </div>
             </div>
         </div>
+
+        <!-- Linked Adjustment Notes (Credit / Debit / Refund) -->
+        @if($order->adjustmentNotes->isNotEmpty())
+        <div class="mt-4 pt-3 border-top price-col d-print-none">
+            <h6 class="fw-bold small mb-2">Linked Adjustment Notes (02 / 03 / 04)</h6>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Note ID</th>
+                            <th>Type</th>
+                            <th>Status</th>
+                            <th>Reason</th>
+                            <th class="text-end">Amount (RM)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach($order->adjustmentNotes as $note)
+                            <tr>
+                                <td>
+                                    <a href="{{ route('invoice.show', $note->id) }}" class="fw-bold text-decoration-none">
+                                        #{{ str_pad($note->id, 6, '0', STR_PAD_LEFT) }}
+                                    </a>
+                                </td>
+                                <td><span class="badge bg-light text-dark border">{{ $note->document_type_code }}</span></td>
+                                <td><span class="badge bg-primary-subtle text-primary">{{ $note->lhdn_status }}</span></td>
+                                <td class="small text-muted">{{ $note->adjustment_reason }}</td>
+                                <td class="text-end fw-bold">RM {{ number_format((float) $note->total_amount, 2) }}</td>
+                            </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        @endif
 
         <!-- Lorry Delivery Order (DO) Signature Footer -->
         <div class="do-col d-none mt-5 pt-4 border-top">
