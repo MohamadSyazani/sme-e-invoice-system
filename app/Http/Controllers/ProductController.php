@@ -4,14 +4,22 @@ namespace App\Http\Controllers;
 
 use App\Models\Product;
 use App\Services\GeminiVisionService;
+use App\Services\ProductImageDownloaderService;
+use App\Services\ProductImageRetrieverService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
+use RuntimeException;
 
 class ProductController extends Controller
 {
     public function __construct(
         private readonly GeminiVisionService $geminiVision,
+        private readonly ProductImageRetrieverService $imageRetriever,
+        private readonly ProductImageDownloaderService $imageDownloader,
     ) {}
 
     public function index(Request $request)
@@ -81,15 +89,57 @@ class ProductController extends Controller
         return back()->with('error', $result['message'] ?? 'Unable to scan hardware image.');
     }
 
+    public function searchImages(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'brand' => ['nullable', 'string', 'max:100'],
+            'model_number' => ['nullable', 'string', 'max:100'],
+            'category' => ['nullable', 'string', 'max:100'],
+        ]);
+
+        $result = $this->imageRetriever->retrieve(
+            (string) $validated['name'],
+            $validated['brand'] ?? null,
+            $validated['model_number'] ?? null,
+            $validated['category'] ?? null
+        );
+
+        return response()->json([
+            'status' => 'success',
+            ...$result,
+        ]);
+    }
+
+    public function importImage(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'image_url' => ['required', 'url', 'max:2048'],
+            'previous_tmp_path' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        try {
+            $tmpPath = $this->imageDownloader->downloadToTemp((string) $validated['image_url']);
+            $this->imageDownloader->deleteTemp($validated['previous_tmp_path'] ?? null);
+
+            return response()->json([
+                'status' => 'success',
+                'tmp_path' => $tmpPath,
+                'preview_url' => Storage::disk('public')->url($tmpPath),
+            ]);
+        } catch (InvalidArgumentException|RuntimeException $e) {
+            return response()->json([
+                'status' => 'error',
+                'message' => $e->getMessage(),
+            ], 422);
+        }
+    }
+
     public function store(Request $request)
     {
         $validated = $this->validateProduct($request);
         $sst = $this->normalizeSstAttributes($validated);
-
-        $imagePath = null;
-        if ($request->hasFile('image')) {
-            $imagePath = $request->file('image')->store('products', 'public');
-        }
+        $imagePath = $this->resolveProductImagePath($request);
 
         Product::create([
             'name' => $validated['name'],
@@ -120,13 +170,7 @@ class ProductController extends Controller
         $validated = $this->validateProduct($request, $product);
         $sst = $this->normalizeSstAttributes($validated);
 
-        $imagePath = $product->image_path;
-        if ($request->hasFile('image')) {
-            if ($imagePath && Storage::disk('public')->exists($imagePath)) {
-                Storage::disk('public')->delete($imagePath);
-            }
-            $imagePath = $request->file('image')->store('products', 'public');
-        }
+        $imagePath = $this->resolveProductImagePath($request, $product->image_path);
 
         $product->update([
             'name' => $validated['name'],
@@ -342,7 +386,41 @@ class ProductController extends Controller
             'sst_exemption_reason' => ['nullable', 'string', 'max:255', 'required_if:sst_type,EXEMPT'],
             'description' => ['nullable', 'string'],
             'image' => ['nullable', 'image', 'mimes:jpeg,png,jpg,webp', 'max:2048'],
+            'retrieved_image_path' => ['nullable', 'string', 'max:255'],
         ]);
+    }
+
+    /**
+     * Resolve uploaded manual image priority or safely promote a retrieved temporary image.
+     */
+    private function resolveProductImagePath(Request $request, ?string $existingImagePath = null): ?string
+    {
+        $retrievedPath = trim((string) $request->input('retrieved_image_path', ''));
+
+        if ($request->hasFile('image')) {
+            if ($existingImagePath && Storage::disk('public')->exists($existingImagePath)) {
+                Storage::disk('public')->delete($existingImagePath);
+            }
+            $this->imageDownloader->deleteTemp($retrievedPath);
+
+            return $request->file('image')->store('products', 'public');
+        }
+
+        if ($retrievedPath !== '') {
+            if (! $this->imageDownloader->isValidTempPath($retrievedPath) || ! Storage::disk('public')->exists($retrievedPath)) {
+                throw ValidationException::withMessages([
+                    'retrieved_image_path' => 'Selected retrieved product image is invalid or expired. Please search again.',
+                ]);
+            }
+
+            if ($existingImagePath && Storage::disk('public')->exists($existingImagePath)) {
+                Storage::disk('public')->delete($existingImagePath);
+            }
+
+            return $this->imageDownloader->promoteToPermanent($retrievedPath);
+        }
+
+        return $existingImagePath;
     }
 
     /**

@@ -198,6 +198,106 @@
         color: #2563EB;
         font-weight: 800;
     }
+
+    /* Modern SaaS Analytics Charts */
+    .saas-chart-card {
+        background: #FFFFFF;
+        border-radius: 16px;
+        border: 1px solid #EEF2F6;
+        box-shadow: 0 4px 20px rgba(15, 23, 42, 0.04);
+        padding: 1.4rem 1.5rem;
+    }
+
+    .chart-pill-badge {
+        background-color: #F8FAFC;
+        color: #64748B;
+        border: 1px solid #E2E8F0;
+        border-radius: 999px;
+        font-size: 0.72rem;
+        font-weight: 600;
+        padding: 0.25rem 0.7rem;
+        white-space: nowrap;
+    }
+
+    .series-toggle-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        background-color: #F8FAFC;
+        border: 1px solid #E2E8F0;
+        border-radius: 999px;
+        padding: 0.25rem 0.65rem;
+        font-size: 0.74rem;
+        font-weight: 600;
+        color: #334155;
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+
+    .series-toggle-pill:hover {
+        background-color: #F1F5F9;
+        border-color: #CBD5E1;
+    }
+
+    .series-toggle-pill.is-muted {
+        opacity: 0.45;
+        text-decoration: line-through;
+    }
+
+    .series-toggle-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        display: inline-block;
+        flex-shrink: 0;
+    }
+
+    .category-analytics-grid {
+        display: grid;
+        grid-template-columns: minmax(180px, 44%) minmax(0, 56%);
+        gap: 1.5rem;
+        align-items: center;
+    }
+
+    .doughnut-ring-wrap {
+        position: relative;
+        width: 100%;
+        max-width: 210px;
+        height: 210px;
+        margin: 0 auto;
+    }
+
+    .doughnut-center-overlay {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        pointer-events: none;
+        text-align: center;
+        padding: 0 1.25rem;
+    }
+
+    .cat-progress-track {
+        height: 6px;
+        width: 100%;
+        border-radius: 999px;
+        background-color: #F1F5F9;
+        overflow: hidden;
+    }
+
+    .cat-progress-fill {
+        height: 100%;
+        border-radius: 999px;
+        transition: width 0.35s ease;
+    }
+
+    @media (max-width: 575.98px) {
+        .category-analytics-grid {
+            grid-template-columns: 1fr;
+        }
+    }
 </style>
 
 @if(session('success'))
@@ -462,32 +562,127 @@
         <div id="ai-insights-container" class="card p-4 d-none"></div>
 
         <!-- 3. Chart.js Financial Analytics (Monthly P&L + Top Hardware Categories) -->
+        @php
+            $rawCategoryLabels = $pnl['category_series']['labels'] ?? [];
+            $rawCategoryValues = $pnl['category_series']['values'] ?? [];
+            $categoryPalette = ['#2563EB', '#F95738', '#F59E0B', '#10B981', '#8B5CF6', '#06B6D4'];
+            $combinedCategories = [];
+            foreach ($rawCategoryLabels as $idx => $label) {
+                $val = (float) ($rawCategoryValues[$idx] ?? 0);
+                if ($val > 0) {
+                    $combinedCategories[] = ['label' => (string) $label, 'value' => $val];
+                }
+            }
+
+            if (count($combinedCategories) > 5) {
+                $topFour = array_slice($combinedCategories, 0, 4);
+                $othersSum = array_sum(array_column(array_slice($combinedCategories, 4), 'value'));
+                $combinedCategories = $topFour;
+                if ($othersSum > 0) {
+                    $combinedCategories[] = ['label' => 'Others', 'value' => round($othersSum, 2)];
+                }
+            }
+
+            $categoryTotal = round((float) array_sum(array_column($combinedCategories, 'value')), 2);
+            $categoryBreakdown = [];
+            foreach ($combinedCategories as $idx => $entry) {
+                $pct = $categoryTotal > 0 ? round(($entry['value'] / $categoryTotal) * 100, 1) : 0.0;
+                $categoryBreakdown[] = [
+                    'label' => $entry['label'],
+                    'value' => round($entry['value'], 2),
+                    'pct' => $pct,
+                    'color' => $categoryPalette[$idx % count($categoryPalette)],
+                ];
+            }
+
+            $normalizedCategorySeries = [
+                'labels' => array_column($categoryBreakdown, 'label'),
+                'values' => array_column($categoryBreakdown, 'value'),
+                'colors' => array_column($categoryBreakdown, 'color'),
+                'total' => $categoryTotal,
+            ];
+
+            $periodPillLabel = (!empty($startDate) || !empty($endDate))
+                ? (($startDate ?? 'Start') . ' – ' . ($endDate ?? 'Today'))
+                : 'All Time';
+        @endphp
+
         <div class="row g-4">
-            <div class="col-lg-7">
-                <div class="card p-4 h-100">
-                    <div class="d-flex justify-content-between align-items-center mb-3">
+            <div class="col-12">
+                <div class="saas-chart-card">
+                    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
                         <div>
-                            <h6 class="fw-bold mb-0">Monthly Revenue vs. COGS vs. OpEx</h6>
+                            <h6 class="fw-bold mb-0" style="color: #0F172A;">Monthly Revenue vs. COGS vs. OpEx</h6>
                             <small class="text-muted">6-month LHDN-valid revenue (ex-SST) and cost trend</small>
                         </div>
-                        <span class="badge bg-light text-secondary border">Chart.js</span>
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <button type="button" class="series-toggle-pill" data-series-index="0">
+                                <span class="series-toggle-dot" style="background-color: #2563EB;"></span>
+                                <span>Net Revenue</span>
+                            </button>
+                            <button type="button" class="series-toggle-pill" data-series-index="1">
+                                <span class="series-toggle-dot" style="background-color: #F95738;"></span>
+                                <span>COGS</span>
+                            </button>
+                            <button type="button" class="series-toggle-pill" data-series-index="2">
+                                <span class="series-toggle-dot" style="background-color: #F59E0B;"></span>
+                                <span>OpEx</span>
+                            </button>
+                            <span class="chart-pill-badge">Last 6 Months</span>
+                        </div>
                     </div>
-                    <div style="position: relative; height: 260px;">
+                    <div style="position: relative; height: 270px;">
                         <canvas id="monthlyPnlChart"></canvas>
                     </div>
                 </div>
             </div>
-            <div class="col-lg-5">
-                <div class="card p-4 h-100">
-                    <div class="d-flex justify-content-between align-items-center mb-3">
+
+            <div class="col-12">
+                <div class="saas-chart-card">
+                    <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
                         <div>
-                            <h6 class="fw-bold mb-0">Top-Selling Hardware Categories</h6>
+                            <h6 class="fw-bold mb-0" style="color: #0F172A;">Top-Selling Hardware Categories</h6>
                             <small class="text-muted">Sales share by product category</small>
                         </div>
-                        <span class="badge bg-light text-secondary border">RM Sales</span>
+                        <span class="chart-pill-badge">{{ $periodPillLabel }}</span>
                     </div>
-                    <div style="position: relative; height: 260px;">
-                        <canvas id="categoryDoughnutChart"></canvas>
+
+                    <div class="category-analytics-grid">
+                        <div class="doughnut-ring-wrap">
+                            <canvas id="categoryDoughnutChart"></canvas>
+                            <div class="doughnut-center-overlay">
+                                <span class="text-muted fw-semibold" style="font-size: 0.72rem; letter-spacing: 0.04em; text-transform: uppercase;">Total</span>
+                                <span class="fw-bold" style="color: #0F172A; font-size: 1.08rem; line-height: 1.25;">
+                                    RM {{ number_format($categoryTotal, $categoryTotal == floor($categoryTotal) ? 0 : 2) }}
+                                </span>
+                            </div>
+                        </div>
+
+                        <div>
+                            @if(count($categoryBreakdown) > 0)
+                                <div class="d-flex flex-column gap-3">
+                                    @foreach($categoryBreakdown as $catRow)
+                                        <div>
+                                            <div class="d-flex justify-content-between align-items-baseline gap-2 mb-1" style="font-size: 0.82rem;">
+                                                <span class="fw-semibold text-truncate" style="color: #0F172A;">{{ $catRow['label'] }}</span>
+                                                <span style="color: #64748B; white-space: nowrap;">
+                                                    RM {{ number_format($catRow['value'], $catRow['value'] == floor($catRow['value']) ? 0 : 2) }} / {{ number_format($catRow['pct'], 1) }}%
+                                                </span>
+                                            </div>
+                                            <div class="cat-progress-track">
+                                                <div class="cat-progress-fill" style="width: {{ min(100, max(2, $catRow['pct'])) }}%; background-color: {{ $catRow['color'] }};"></div>
+                                            </div>
+                                        </div>
+                                    @endforeach
+                                </div>
+                            @else
+                                <div class="p-4 rounded-4 text-center" style="background-color: #F8FAFC; border: 1px dashed #CBD5E1;">
+                                    <i class="bi bi-pie-chart text-muted fs-4 d-block mb-1"></i>
+                                    <div class="fw-semibold small" style="color: #334155;">No category sales yet</div>
+                                    <small class="text-muted">Completed sales in the selected period will appear here.</small>
+                                </div>
+                            @endif
+                        </div>
                     </div>
                 </div>
             </div>
@@ -755,7 +950,7 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 <script>
 const monthlyPnlData = @json($pnl['monthly_series']);
-const categoryChartData = @json($pnl['category_series']);
+const categoryChartData = @json($normalizedCategorySeries);
 
 function openEditExpenseModal(btn) {
     document.getElementById('editExpenseForm').action = btn.dataset.action;
@@ -765,54 +960,207 @@ function openEditExpenseModal(btn) {
     document.getElementById('edit_expense_description').value = btn.dataset.description;
 }
 
+function formatCompactRm(value) {
+    const num = Number(value) || 0;
+    const absVal = Math.abs(num);
+    const sign = num < 0 ? '-' : '';
+    if (absVal >= 1000000) {
+        return `${sign}RM ${(absVal / 1000000).toFixed(1).replace(/\.0$/, '')}M`;
+    }
+    if (absVal >= 1000) {
+        return `${sign}RM ${(absVal / 1000).toFixed(1).replace(/\.0$/, '')}k`;
+    }
+    return `${sign}RM ${Math.round(absVal)}`;
+}
+
+function formatFullRm(value) {
+    const num = Number(value) || 0;
+    return 'RM ' + num.toLocaleString('en-MY', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+    });
+}
+
 (function initDashboardCharts() {
     if (typeof Chart === 'undefined') {
         return;
     }
 
+    Chart.defaults.font.family = "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif";
+    Chart.defaults.color = '#64748B';
+
+    const verticalCrosshairPlugin = {
+        id: 'verticalCrosshairPlugin',
+        afterDatasetsDraw(chart) {
+            const tooltip = chart.tooltip;
+            const activeElements = tooltip && typeof tooltip.getActiveElements === 'function'
+                ? tooltip.getActiveElements()
+                : [];
+            if (!activeElements || activeElements.length === 0) {
+                return;
+            }
+
+            const { ctx, chartArea } = chart;
+            if (!chartArea) {
+                return;
+            }
+
+            const x = activeElements[0].element.x;
+            const minY = activeElements.reduce((topY, el) => {
+                return el.element && typeof el.element.y === 'number'
+                    ? Math.min(topY, el.element.y)
+                    : topY;
+            }, chartArea.bottom);
+
+            ctx.save();
+            ctx.beginPath();
+            ctx.setLineDash([4, 4]);
+            ctx.lineWidth = 1.25;
+            ctx.strokeStyle = '#3B82F6';
+            ctx.moveTo(x, chartArea.bottom);
+            ctx.lineTo(x, Math.max(chartArea.top, minY));
+            ctx.stroke();
+            ctx.restore();
+        }
+    };
+
     const monthlyCanvas = document.getElementById('monthlyPnlChart');
     if (monthlyCanvas && monthlyPnlData && Array.isArray(monthlyPnlData.labels)) {
-        new Chart(monthlyCanvas, {
-            type: 'bar',
+        const monthlyChart = new Chart(monthlyCanvas, {
+            type: 'line',
             data: {
                 labels: monthlyPnlData.labels,
                 datasets: [
                     {
-                        label: 'Revenue (ex-SST)',
+                        label: 'Net Revenue',
                         data: monthlyPnlData.revenue || [],
-                        backgroundColor: 'rgba(37, 99, 235, 0.85)',
-                        borderRadius: 6
+                        borderColor: '#2563EB',
+                        borderWidth: 2.5,
+                        tension: 0.42,
+                        fill: true,
+                        backgroundColor: function (context) {
+                            const chart = context.chart;
+                            const { ctx, chartArea } = chart;
+                            if (!chartArea) {
+                                return 'rgba(37, 99, 235, 0.12)';
+                            }
+                            const gradient = ctx.createLinearGradient(0, chartArea.top, 0, chartArea.bottom);
+                            gradient.addColorStop(0, 'rgba(37, 99, 235, 0.22)');
+                            gradient.addColorStop(1, 'rgba(37, 99, 235, 0.0)');
+                            return gradient;
+                        },
+                        pointRadius: 0,
+                        pointHoverRadius: 6,
+                        pointHoverBorderWidth: 3,
+                        pointHoverBorderColor: '#FFFFFF',
+                        pointHoverBackgroundColor: '#2563EB',
+                        pointHitRadius: 16
                     },
                     {
                         label: 'COGS',
                         data: monthlyPnlData.cogs || [],
-                        backgroundColor: 'rgba(14, 165, 233, 0.75)',
-                        borderRadius: 6
+                        borderColor: '#F95738',
+                        borderWidth: 2,
+                        tension: 0.42,
+                        fill: false,
+                        pointRadius: 0,
+                        pointHoverRadius: 6,
+                        pointHoverBorderWidth: 3,
+                        pointHoverBorderColor: '#FFFFFF',
+                        pointHoverBackgroundColor: '#F95738',
+                        pointHitRadius: 16
                     },
                     {
                         label: 'OpEx',
                         data: monthlyPnlData.opex || [],
-                        backgroundColor: 'rgba(239, 68, 68, 0.78)',
-                        borderRadius: 6
+                        borderColor: '#F59E0B',
+                        borderWidth: 2,
+                        borderDash: [5, 4],
+                        tension: 0.42,
+                        fill: false,
+                        pointRadius: 0,
+                        pointHoverRadius: 6,
+                        pointHoverBorderWidth: 3,
+                        pointHoverBorderColor: '#FFFFFF',
+                        pointHoverBackgroundColor: '#F59E0B',
+                        pointHitRadius: 16
                     }
                 ]
             },
+            plugins: [verticalCrosshairPlugin],
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
+                interaction: {
+                    mode: 'index',
+                    intersect: false
+                },
                 plugins: {
-                    legend: { position: 'bottom' }
+                    legend: {
+                        display: false
+                    },
+                    tooltip: {
+                        backgroundColor: '#1E293B',
+                        titleColor: '#F8FAFC',
+                        bodyColor: '#E2E8F0',
+                        cornerRadius: 10,
+                        padding: 12,
+                        usePointStyle: true,
+                        boxWidth: 8,
+                        boxHeight: 8,
+                        callbacks: {
+                            label(context) {
+                                return ` ${context.dataset.label}: ${formatFullRm(context.parsed.y)}`;
+                            }
+                        }
+                    }
                 },
                 scales: {
-                    y: { beginAtZero: true }
+                    x: {
+                        grid: { display: false },
+                        border: { display: false },
+                        ticks: {
+                            color: '#64748B',
+                            font: { size: 11, weight: '500' }
+                        }
+                    },
+                    y: {
+                        beginAtZero: true,
+                        border: { display: false },
+                        grid: {
+                            color: 'rgba(148, 163, 184, 0.14)',
+                            drawTicks: false
+                        },
+                        ticks: {
+                            color: '#64748B',
+                            padding: 8,
+                            font: { size: 11 },
+                            callback: (value) => formatCompactRm(value)
+                        }
+                    }
                 }
             }
+        });
+
+        document.querySelectorAll('.series-toggle-pill[data-series-index]').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const idx = parseInt(btn.dataset.seriesIndex, 10);
+                if (Number.isNaN(idx)) {
+                    return;
+                }
+                const currentlyVisible = monthlyChart.isDatasetVisible(idx);
+                monthlyChart.setDatasetVisibility(idx, !currentlyVisible);
+                btn.classList.toggle('is-muted', currentlyVisible);
+                monthlyChart.update();
+            });
         });
     }
 
     const categoryCanvas = document.getElementById('categoryDoughnutChart');
     if (categoryCanvas && categoryChartData) {
         const hasCategories = Array.isArray(categoryChartData.labels) && categoryChartData.labels.length > 0;
+        const totalValue = Number(categoryChartData.total) || 0;
+
         new Chart(categoryCanvas, {
             type: 'doughnut',
             data: {
@@ -820,15 +1168,35 @@ function openEditExpenseModal(btn) {
                 datasets: [{
                     data: hasCategories ? categoryChartData.values : [1],
                     backgroundColor: hasCategories
-                        ? ['#1D4ED8', '#0284C7', '#16A34A', '#F59E0B', '#7C3AED', '#DC2626', '#0D9488', '#64748B']
-                        : ['#E2E8F0']
+                        ? (categoryChartData.colors || ['#2563EB', '#F95738', '#F59E0B', '#10B981', '#8B5CF6', '#06B6D4'])
+                        : ['#E2E8F0'],
+                    borderWidth: 3,
+                    borderColor: '#FFFFFF',
+                    borderRadius: hasCategories ? 6 : 0,
+                    hoverOffset: hasCategories ? 5 : 0
                 }]
             },
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
+                cutout: '76%',
                 plugins: {
-                    legend: { position: 'bottom' }
+                    legend: { display: false },
+                    tooltip: {
+                        enabled: hasCategories,
+                        backgroundColor: '#1E293B',
+                        titleColor: '#F8FAFC',
+                        bodyColor: '#E2E8F0',
+                        cornerRadius: 10,
+                        padding: 12,
+                        callbacks: {
+                            label(context) {
+                                const val = Number(context.parsed) || 0;
+                                const pct = totalValue > 0 ? ((val / totalValue) * 100).toFixed(1) : '0.0';
+                                return ` ${context.label}: ${formatFullRm(val)} (${pct}%)`;
+                            }
+                        }
+                    }
                 }
             }
         });

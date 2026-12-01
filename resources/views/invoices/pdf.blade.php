@@ -96,7 +96,7 @@
 <body>
     @php
         $supplier = $supplier ?? \App\Models\SupplierProfile::current();
-        $qrDataUri = $qrDataUri ?? app(\App\Services\InvoicePdfService::class)->qrCodeDataUri($order);
+        $qrDataUri = $qrDataUri ?? app(\App\Services\InvoicePdfService::class)->qrCodePdfDataUri($order);
     @endphp
 
     <table class="header-table">

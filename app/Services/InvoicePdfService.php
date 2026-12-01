@@ -6,6 +6,7 @@ use App\Models\Order;
 use App\Models\SupplierProfile;
 use Barryvdh\DomPDF\Facade\Pdf;
 use chillerlan\QRCode\Common\EccLevel;
+use chillerlan\QRCode\Output\QRGdImagePNG;
 use chillerlan\QRCode\Output\QRMarkupSVG;
 use chillerlan\QRCode\QRCode;
 use chillerlan\QRCode\QROptions;
@@ -40,12 +41,29 @@ class InvoicePdfService
         return (string) (new QRCode($options))->render($this->qrTargetUrl($order));
     }
 
+    public function qrCodePdfDataUri(Order $order): string
+    {
+        if (extension_loaded('gd') && function_exists('imagepng')) {
+            $options = new QROptions([
+                'outputInterface' => QRGdImagePNG::class,
+                'eccLevel' => EccLevel::M,
+                'scale' => 5,
+                'outputBase64' => true,
+                'imageTransparent' => false,
+            ]);
+
+            return (string) (new QRCode($options))->render($this->qrTargetUrl($order));
+        }
+
+        return $this->qrCodeDataUri($order);
+    }
+
     public function renderPdfBinary(Order $order): string
     {
         $order->loadMissing(['customer', 'user', 'items.product']);
         $supplier = SupplierProfile::current();
         $qrTargetUrl = $this->qrTargetUrl($order);
-        $qrDataUri = $this->qrCodeDataUri($order);
+        $qrDataUri = $this->qrCodePdfDataUri($order);
 
         $pdf = Pdf::loadView('invoices.pdf', compact('order', 'supplier', 'qrDataUri', 'qrTargetUrl'))
             ->setPaper('a4', 'portrait');

@@ -249,13 +249,13 @@
             <h6 class="form-section-title">Stock Threshold, Product Photo & Notes</h6>
         </div>
 
-        <div class="row g-3 mb-4">
+        <div class="row g-3 mb-3">
             <div class="col-md-3">
                 <label class="form-label small fw-semibold">Low Stock Alert Threshold</label>
                 <input type="number" name="low_stock_threshold" class="form-control" value="{{ old('low_stock_threshold', 10) }}" required>
             </div>
             <div class="col-md-4">
-                <label class="form-label small fw-semibold">Product Image (Optional)</label>
+                <label class="form-label small fw-semibold">Product Image (Manual Upload)</label>
                 <input type="file" name="image" class="form-control" accept="image/*">
             </div>
             <div class="col-md-5">
@@ -263,6 +263,8 @@
                 <input type="text" name="description" class="form-control" value="{{ old('description') }}" placeholder="Grade, thickness, supplier contact...">
             </div>
         </div>
+
+        @include('products.partials.image-picker')
 
         <!-- Submit Footer -->
         <div class="d-flex justify-content-end gap-2 pt-3 border-top">

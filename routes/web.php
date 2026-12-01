@@ -53,6 +53,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/products/report', [ProductController::class, 'report'])->name('products.report');
         Route::get('/products/create', [ProductController::class, 'create'])->name('products.create');
         Route::post('/products/scan', [ProductController::class, 'scan'])->name('products.scan');
+        Route::post('/products/images/search', [ProductController::class, 'searchImages'])->name('products.images.search');
+        Route::post('/products/images/import', [ProductController::class, 'importImage'])->name('products.images.import');
         Route::post('/products', [ProductController::class, 'store'])->name('products.store');
         Route::get('/products/{product}/edit', [ProductController::class, 'edit'])->name('products.edit');
         Route::put('/products/{product}', [ProductController::class, 'update'])->name('products.update');

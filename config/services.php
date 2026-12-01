@@ -50,6 +50,20 @@ return [
 
     'http' => [
         'verify_ssl' => env('HTTP_VERIFY_SSL', true),
+        'user_agent' => env('HTTP_USER_AGENT', 'SME-EInvoice-Workshop2/1.0 (UTeM Academic Project)'),
+    ],
+
+    'openverse' => [
+        'api_url' => env('OPENVERSE_API_URL', 'https://api.openverse.org/v1/images/'),
+        'token' => env('OPENVERSE_API_TOKEN'),
+    ],
+
+    'pixabay' => [
+        'api_key' => env('PIXABAY_API_KEY'),
+    ],
+
+    'pexels' => [
+        'api_key' => env('PEXELS_API_KEY'),
     ],
 
 ];
