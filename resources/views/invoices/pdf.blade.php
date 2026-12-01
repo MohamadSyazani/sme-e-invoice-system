@@ -35,18 +35,9 @@
             font-weight: bold;
             text-transform: uppercase;
         }
-        .badge-paid {
-            background-color: #DCFCE7;
-            color: #15803D;
-        }
-        .badge-hutang {
-            background-color: #FEE2E2;
-            color: #DC2626;
-        }
-        .badge-lhdn {
-            background-color: #E0F2FE;
-            color: #0284C7;
-        }
+        .badge-paid { background-color: #DCFCE7; color: #15803D; }
+        .badge-hutang { background-color: #FEE2E2; color: #DC2626; }
+        .badge-lhdn { background-color: #E0F2FE; color: #0284C7; }
         .info-box {
             background-color: #F8FAFC;
             border: 1px solid #E2E8F0;
@@ -73,19 +64,23 @@
             border-bottom: 1px solid #EEF2F6;
             font-size: 12px;
         }
-        .text-right {
-            text-align: right !important;
-        }
-        .text-center {
-            text-align: center !important;
-        }
+        .text-right { text-align: right !important; }
+        .text-center { text-align: center !important; }
         .total-box {
-            width: 260px;
+            width: 280px;
             float: right;
             background-color: #F8FAFC;
             border: 1px solid #E2E8F0;
             border-radius: 8px;
             padding: 12px;
+        }
+        .qr-box {
+            float: left;
+            width: 240px;
+            padding: 8px;
+            border: 1px solid #E2E8F0;
+            border-radius: 8px;
+            background-color: #F8FAFC;
         }
         .footer {
             clear: both;
@@ -99,7 +94,10 @@
     </style>
 </head>
 <body>
-    @php $supplier = \App\Models\SupplierProfile::current(); @endphp
+    @php
+        $supplier = $supplier ?? \App\Models\SupplierProfile::current();
+        $qrDataUri = $qrDataUri ?? app(\App\Services\InvoicePdfService::class)->qrCodeDataUri($order);
+    @endphp
 
     <table class="header-table">
         <tr>
@@ -122,8 +120,16 @@
                 <div><span class="muted">Invoice No:</span> <strong>#{{ str_pad($order->id, 6, '0', STR_PAD_LEFT) }}</strong></div>
                 <div><span class="muted">Date:</span> <strong>{{ $order->created_at->format('d M Y, h:i A') }}</strong></div>
                 <div><span class="muted">Issued By:</span> <strong>{{ $order->user->name ?? 'Cashier' }}</strong></div>
-                @if($order->lhdn_uin)
+                @if($order->lhdn_uuid)
+                    <div><span class="muted">UUID:</span> <strong style="font-size: 10px;">{{ $order->lhdn_uuid }}</strong></div>
+                @elseif($order->lhdn_uin)
                     <div><span class="muted">LHDN UIN:</span> <strong>{{ $order->lhdn_uin }}</strong></div>
+                @endif
+                @if($order->lhdn_long_id)
+                    <div><span class="muted">Long ID:</span> <span style="font-size: 9px;">{{ $order->lhdn_long_id }}</span></div>
+                @endif
+                @if($order->lhdn_validated_at)
+                    <div><span class="muted">Validated:</span> <strong>{{ $order->lhdn_validated_at->format('d M Y, h:i A') }}</strong></div>
                 @endif
                 <div style="margin-top: 8px;">
                     <span class="doc-badge {{ $order->payment_status === 'CREDIT_HUTANG' ? 'badge-hutang' : 'badge-paid' }}">
@@ -151,10 +157,10 @@
                     @endif
                 </td>
                 <td style="width: 40%; text-align: right; vertical-align: middle;">
-                    @if($order->customer &&$order->payment_status === 'CREDIT_HUTANG')
+                    @if($order->customer && $order->payment_status === 'CREDIT_HUTANG')
                         <div class="muted" style="font-size: 10px;">UPDATED HUTANG BALANCE</div>
                         <div style="font-size: 14px; font-weight: bold; color: #DC2626;">
-                            RM {{ number_format($order->customer->current_debt, 2) }}
+                            RM {{ number_format((float) $order->customer->current_debt, 2) }}
                         </div>
                     @elseif($order->customer)
                         <div class="muted" style="font-size: 10px;">LOYALTY POINTS EARNED</div>
@@ -181,20 +187,39 @@
             </tr>
         </thead>
         <tbody>
-            @foreach($order->items as $idx =>$item)
+            @foreach($order->items as $idx => $item)
             <tr>
                 <td>{{ $idx + 1 }}</td>
                 <td>
                     <strong>{{ $item->product->name ?? 'Hardware Item' }}</strong><br>
-                    <span class="muted">SKU: {{ $item->product->sku ?? '-' }} | LHDN Class: {{ $item->product->lhdn_class_code ?? '022' }}</span>
+                    <span class="muted">
+                        SKU: {{ $item->product->sku ?? '-' }} | LHDN Class: {{ $item->lhdn_class_code ?: ($item->product?->lhdn_class_code ?: '022') }}
+                        @if((float) $item->sst_rate > 0)
+                            | SST: {{ number_format((float) $item->sst_rate, 0) }}%
+                        @endif
+                    </span>
                 </td>
                 <td class="text-center"><strong>{{ $item->quantity }} {{ $item->unit_sold ?? ($item->product->unit_type ?? 'unit') }}</strong></td>
-                <td class="text-right">{{ number_format($item->unit_price, 2) }}</td>
-                <td class="text-right"><strong>{{ number_format($item->subtotal, 2) }}</strong></td>
+                <td class="text-right">{{ number_format((float) $item->unit_price, 2) }}</td>
+                <td class="text-right"><strong>{{ number_format((float) $item->subtotal, 2) }}</strong></td>
             </tr>
             @endforeach
         </tbody>
     </table>
+
+    <div class="qr-box">
+        <table style="width: 100%;">
+            <tr>
+                <td style="width: 72px; vertical-align: middle;">
+                    <img src="{{ $qrDataUri }}" alt="QR Code" style="width: 68px; height: 68px;">
+                </td>
+                <td style="vertical-align: middle; padding-left: 8px;">
+                    <strong style="font-size: 11px;">MyInvois Verification QR</strong><br>
+                    <span class="muted" style="font-size: 9px;">Scan QR code to verify document status in the local MyInvois simulator.</span>
+                </td>
+            </tr>
+        </table>
+    </div>
 
     @php
         $pdfSubtotal = ((float) $order->subtotal) > 0 ? (float) $order->subtotal : (float) $order->total_amount;

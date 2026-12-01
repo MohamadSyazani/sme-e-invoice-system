@@ -2,7 +2,6 @@
 
 @section('content')
 <style>
-    /* Top Action & Mode Switcher Bar */
     .doc-control-bar {
         background: #FFFFFF;
         border-radius: 20px;
@@ -35,7 +34,6 @@
         box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
     }
 
-    /* Main Printable Document Sheet */
     .invoice-sheet {
         background: #FFFFFF;
         border-radius: 24px;
@@ -57,7 +55,6 @@
         padding: 0.85rem 1.15rem;
     }
 
-    /* Soft Status Pills */
     .soft-pill {
         display: inline-flex;
         align-items: center;
@@ -68,20 +65,11 @@
         border-radius: 8px;
     }
 
-    .pill-paid {
-        background-color: #DCFCE7;
-        color: #15803D;
-    }
-
-    .pill-hutang {
-        background-color: #FEE2E2;
-        color: #DC2626;
-    }
-
-    .pill-lhdn {
-        background-color: #E0F2FE;
-        color: #0284C7;
-    }
+    .pill-paid { background-color: #DCFCE7; color: #15803D; }
+    .pill-hutang { background-color: #FEE2E2; color: #DC2626; }
+    .pill-lhdn { background-color: #E0F2FE; color: #0284C7; }
+    .pill-lhdn-invalid { background-color: #FEE2E2; color: #DC2626; }
+    .pill-lhdn-draft { background-color: #FEF3C7; color: #B45309; }
 
     .btn-telegram {
         background: linear-gradient(135deg, #0284C7 0%, #0369A1 100%);
@@ -95,23 +83,10 @@
         color: #FFFFFF;
     }
 
-    /* Print-Specific Overrides for Crisp A4 Output */
     @media print {
-        body {
-            background: #FFFFFF !important;
-            padding: 0 !important;
-        }
-        .app-shell {
-            background: #FFFFFF !important;
-            box-shadow: none !important;
-            border: none !important;
-            border-radius: 0 !important;
-        }
-        .invoice-sheet {
-            box-shadow: none !important;
-            padding: 0 !important;
-            border-radius: 0 !important;
-        }
+        body { background: #FFFFFF !important; padding: 0 !important; }
+        .app-shell { background: #FFFFFF !important; box-shadow: none !important; border: none !important; border-radius: 0 !important; }
+        .invoice-sheet { box-shadow: none !important; padding: 0 !important; border-radius: 0 !important; }
     }
 </style>
 
@@ -126,9 +101,14 @@
             <i class="bi bi-exclamation-circle-fill me-1"></i> {{ session('error') }}
         </div>
     @endif
+    @if($errors->any())
+        <div class="alert alert-danger border-0 rounded-4 shadow-sm fw-semibold py-2 px-3 small mb-3 d-print-none">
+            <i class="bi bi-exclamation-circle-fill me-1"></i> {{ $errors->first() }}
+        </div>
+    @endif
 
     <!-- Top Action & Mode Toggle Bar -->
-    <div class="doc-control-bar d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 d-print-none">
+    <div class="doc-control-bar d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3 d-print-none">
         <div class="d-flex align-items-center flex-wrap gap-2">
             <span class="fw-bold small text-secondary me-1">Document Mode:</span>
             <div class="mode-switch-group" role="group">
@@ -145,19 +125,79 @@
             <a href="{{ route('orders.index') }}" class="btn btn-light border text-secondary fw-semibold">
                 <i class="bi bi-arrow-left me-1"></i> Orders
             </a>
-            <a href="{{ route('pos') }}" class="btn btn-light border text-dark fw-semibold">
-                Back to POS
+            <a href="{{ route('invoice.pdf', $order->id) }}" class="btn btn-light border text-danger fw-semibold">
+                <i class="bi bi-file-earmark-pdf-fill me-1"></i> Download PDF
+            </a>
+            <a href="{{ route('invoice.ubl', ['order' => $order->id, 'format' => 'json']) }}" class="btn btn-light border text-dark fw-semibold">
+                <i class="bi bi-filetype-json me-1"></i> UBL JSON
+            </a>
+            <a href="{{ route('invoice.ubl', ['order' => $order->id, 'format' => 'xml']) }}" class="btn btn-light border text-dark fw-semibold">
+                <i class="bi bi-filetype-xml me-1"></i> UBL XML
             </a>
             <button type="button" class="btn btn-telegram fw-bold px-3" data-bs-toggle="modal" data-bs-target="#sendTelegramModal">
-                <i class="bi bi-telegram me-1"></i> Send to Telegram
+                <i class="bi bi-telegram me-1"></i> Telegram
             </button>
             <button class="btn btn-primary fw-bold px-3" onclick="window.print()">
-                <i class="bi bi-printer-fill me-1"></i> Print Current View
+                <i class="bi bi-printer-fill me-1"></i> Print
             </button>
         </div>
     </div>
 
-    @php $supplier = \App\Models\SupplierProfile::current(); @endphp
+    <!-- Local MyInvois Lifecycle Control Strip -->
+    @if(in_array($order->lhdn_status, ['DRAFT', 'INVALID', 'VALID', 'VALIDATED', 'CANCELLED'], true))
+    <div class="doc-control-bar d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 d-print-none">
+        <div class="small">
+            @if($order->lhdn_status === 'INVALID')
+                <span class="fw-bold text-danger"><i class="bi bi-x-octagon-fill me-1"></i>MyInvois Validation Errors:</span>
+                <ul class="mb-0 ps-3 mt-1 text-danger">
+                    @foreach(($order->lhdn_errors ?? []) as $err)
+                        <li><code>{{ $err['code'] ?? 'ERR' }}</code> — {{ $err['message'] ?? 'Validation error' }}</li>
+                    @endforeach
+                </ul>
+            @elseif($order->lhdn_status === 'DRAFT')
+                <span class="fw-bold text-warning-emphasis"><i class="bi bi-pencil-square me-1"></i>Draft Document:</span> Not yet submitted to the local MyInvois simulator.
+            @elseif($order->lhdn_status === 'CANCELLED')
+                <span class="fw-bold text-danger"><i class="bi bi-slash-circle-fill me-1"></i>Cancelled:</span>
+                {{ $order->cancellation_reason }}
+                @if($order->lhdn_cancelled_at)
+                    ({{ $order->lhdn_cancelled_at->format('d M Y, h:i A') }})
+                @endif
+            @elseif($order->canBeCancelled())
+                <span class="fw-bold text-success"><i class="bi bi-patch-check-fill me-1"></i>MyInvois Validated</span>
+                <span class="text-muted ms-1">• Cancellation window open ({{ $order->remainingCancellationHours() }}h remaining of 72h limit)</span>
+            @else
+                <span class="fw-bold text-secondary"><i class="bi bi-lock-fill me-1"></i>72-Hour Cancellation Lock Active</span>
+                <span class="text-muted ms-1">• Past 72 hours since validation; issue a Credit Note for adjustments.</span>
+            @endif
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+            @if(in_array($order->lhdn_status, ['DRAFT', 'INVALID'], true))
+                <form action="{{ route('invoice.resubmit', $order->id) }}" method="POST" class="d-inline">
+                    @csrf
+                    <button type="submit" class="btn btn-primary fw-bold">
+                        <i class="bi bi-cloud-upload me-1"></i> Submit / Resubmit to MyInvois
+                    </button>
+                </form>
+            @endif
+
+            @if($order->canBeCancelled())
+                <button type="button" class="btn btn-outline-danger fw-bold" data-bs-toggle="modal" data-bs-target="#cancelEinvoiceModal">
+                    <i class="bi bi-x-circle me-1"></i> Cancel E-Invoice
+                </button>
+            @endif
+        </div>
+    </div>
+    @endif
+
+    @php
+        $supplier = \App\Models\SupplierProfile::current();
+        $lhdnBadgeClass = match($order->lhdn_status) {
+            'INVALID', 'CANCELLED' => 'pill-lhdn-invalid',
+            'DRAFT' => 'pill-lhdn-draft',
+            default => 'pill-lhdn',
+        };
+    @endphp
 
     <!-- Printable Invoice / DO Sheet -->
     <div class="invoice-sheet">
@@ -183,6 +223,19 @@
                         <div class="fw-bold text-dark small mt-1">{{ $order->delivery_address }}</div>
                     </div>
                 @endif
+
+                <div class="info-sub-box mt-3 d-inline-flex align-items-center gap-3 price-col">
+                    <img src="{{ $qrDataUri }}" alt="Verification QR" style="width: 78px; height: 78px;">
+                    <div class="small">
+                        <div class="fw-bold text-dark">MyInvois QR Verification</div>
+                        @if($order->lhdn_uuid)
+                            <div class="text-muted" style="font-size: 0.72rem;">Scan to verify UUID online</div>
+                            <a href="{{ $qrTargetUrl }}" target="_blank" class="small fw-semibold text-primary text-decoration-none">Open Verification Page</a>
+                        @else
+                            <div class="text-muted" style="font-size: 0.72rem;">Receipt Reference QR</div>
+                        @endif
+                    </div>
+                </div>
             </div>
 
             <!-- Right: Document Title, Metadata & Customer Box -->
@@ -192,18 +245,32 @@
                 </h4>
                 <div class="small mb-1"><span class="text-muted">Order / Ref No:</span> <strong class="text-dark">#{{ str_pad($order->id, 6, '0', STR_PAD_LEFT) }}</strong></div>
                 <div class="small mb-1"><span class="text-muted">Date:</span> <strong class="text-dark">{{ $order->created_at->format('d M Y, h:i A') }}</strong></div>
-                <div class="small mb-2"><span class="text-muted">Issued By:</span> <strong class="text-dark">{{ $order->user->name }}</strong></div>
+                <div class="small mb-2"><span class="text-muted">Issued By:</span> <strong class="text-dark">{{ $order->user->name ?? 'Staff' }}</strong></div>
 
                 <div class="mt-2 price-col">
                     <span class="soft-pill {{ $order->payment_status === 'CREDIT_HUTANG' ? 'pill-hutang' : 'pill-paid' }}">
                         {{ $order->payment_status === 'CREDIT_HUTANG' ? 'CREDIT TERM (HUTANG)' : 'PAID (' . $order->payment_method . ')' }}
                     </span>
-                    <span class="soft-pill pill-lhdn ms-1">{{ $order->lhdn_status }}</span>
+                    <span class="soft-pill {{ $lhdnBadgeClass }} ms-1">{{ $order->lhdn_status }}</span>
                 </div>
 
-                @if($order->lhdn_uin)
+                @if($order->lhdn_uuid)
+                    <div class="text-muted mt-2 price-col" style="font-size: 0.75rem;">
+                        <strong>LHDN UUID:</strong> <code>{{ $order->lhdn_uuid }}</code>
+                    </div>
+                @elseif($order->lhdn_uin)
                     <div class="text-muted mt-1 price-col" style="font-size: 0.76rem;">
                         <strong>LHDN UIN:</strong> {{ $order->lhdn_uin }}
+                    </div>
+                @endif
+                @if($order->lhdn_long_id)
+                    <div class="text-muted price-col" style="font-size: 0.72rem;">
+                        <strong>Long ID:</strong> {{ $order->lhdn_long_id }}
+                    </div>
+                @endif
+                @if($order->lhdn_validated_at)
+                    <div class="text-muted price-col" style="font-size: 0.72rem;">
+                        <strong>Validated At:</strong> {{ $order->lhdn_validated_at->format('d M Y, h:i A') }}
                     </div>
                 @endif
 
@@ -261,16 +328,19 @@
                     <tr>
                         <td class="text-muted fw-semibold">{{ $idx + 1 }}</td>
                         <td>
-                            <div class="fw-bold">{{ $item->product->name }}</div>
+                            <div class="fw-bold">{{ $item->product->name ?? 'Hardware Item' }}</div>
                             <small class="text-muted" style="font-size: 0.75rem;">
-                                SKU: {{ $item->product->sku }} &nbsp;•&nbsp; LHDN Class: {{ $item->product->lhdn_class_code ?? '022' }}
+                                SKU: {{ $item->product->sku ?? '-' }} &nbsp;•&nbsp; LHDN Class: {{ $item->lhdn_class_code ?: ($item->product?->lhdn_class_code ?: '022') }}
+                                @if((float) $item->sst_rate > 0)
+                                    &nbsp;•&nbsp; SST: {{ number_format((float) $item->sst_rate, 0) }}% (RM {{ number_format((float) $item->tax_amount, 2) }})
+                                @endif
                             </small>
                         </td>
                         <td class="text-center fw-bold">
                             {{ $item->quantity }} {{ $item->unit_sold ?? $item->product->unit_type }}
                         </td>
-                        <td class="text-end price-col">{{ number_format($item->unit_price, 2) }}</td>
-                        <td class="text-end fw-bold price-col">{{ number_format($item->subtotal, 2) }}</td>
+                        <td class="text-end price-col">{{ number_format((float) $item->unit_price, 2) }}</td>
+                        <td class="text-end fw-bold price-col">{{ number_format((float) $item->subtotal, 2) }}</td>
                         <td class="text-center do-col d-none fw-semibold text-secondary">[ &nbsp;&nbsp;&nbsp; ] Verified Good</td>
                     </tr>
                     @endforeach
@@ -343,6 +413,33 @@
         </div>
     </div>
 </div>
+
+<!-- Modal: Cancel E-Invoice (72-Hour Window) -->
+@if($order->canBeCancelled())
+<div class="modal fade d-print-none" id="cancelEinvoiceModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 460px;">
+        <div class="modal-content border-0 shadow" style="border-radius: 22px;">
+            <form action="{{ route('invoice.cancel', $order->id) }}" method="POST">
+                @csrf
+                <div class="modal-body p-4">
+                    <h6 class="fw-bold text-danger mb-1"><i class="bi bi-x-octagon-fill me-1"></i> Cancel MyInvois E-Invoice</h6>
+                    <p class="text-muted small mb-3">
+                        This action cancels UUID <code>{{ $order->lhdn_uuid }}</code> inside the 72-hour LHDN grace window. A mandatory cancellation reason is required.
+                    </p>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Cancellation Reason</label>
+                        <textarea name="cancellation_reason" class="form-control" rows="3" placeholder="e.g. Wrong buyer TIN or duplicate checkout entry" required minlength="5"></textarea>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-light border flex-grow-1" data-bs-dismiss="modal">Keep Invoice</button>
+                        <button type="submit" class="btn btn-danger flex-grow-1 fw-bold">Confirm Cancellation</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+@endif
 
 <!-- Modal: Send / Resend E-Invoice to Customer Telegram -->
 <div class="modal fade d-print-none" id="sendTelegramModal" tabindex="-1" aria-hidden="true">

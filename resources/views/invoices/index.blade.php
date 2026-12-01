@@ -2,7 +2,6 @@
 
 @section('content')
 <style>
-    /* Top Filter & Search Bar */
     .ledger-top-bar {
         background: #FFFFFF;
         border-radius: 20px;
@@ -29,6 +28,7 @@
         font-weight: 600;
         cursor: pointer;
         transition: all 0.15s ease;
+        text-decoration: none;
     }
 
     .ledger-filter-pill.active, .ledger-filter-pill:hover {
@@ -37,7 +37,6 @@
         border-color: #BAE6FD;
     }
 
-    /* Soft FinTech Status Pills */
     .soft-pill {
         display: inline-flex;
         align-items: center;
@@ -48,35 +47,14 @@
         border-radius: 8px;
     }
 
-    .pill-paid {
-        background-color: #DCFCE7;
-        color: #15803D;
-    }
-
-    .pill-hutang {
-        background-color: #FEE2E2;
-        color: #DC2626;
-    }
-
-    .pill-lorry {
-        background-color: #FEF3C7;
-        color: #B45309;
-    }
-
-    .pill-pickup {
-        background-color: #F1F5F9;
-        color: #475569;
-    }
-
-    .pill-lhdn-ok {
-        background-color: #E0F2FE;
-        color: #0284C7;
-    }
-
-    .pill-lhdn-pending {
-        background-color: #F1F5F9;
-        color: #64748B;
-    }
+    .pill-paid { background-color: #DCFCE7; color: #15803D; }
+    .pill-hutang { background-color: #FEE2E2; color: #DC2626; }
+    .pill-lorry { background-color: #FEF3C7; color: #B45309; }
+    .pill-pickup { background-color: #F1F5F9; color: #475569; }
+    .pill-lhdn-ok { background-color: #DCFCE7; color: #15803D; }
+    .pill-lhdn-invalid { background-color: #FEE2E2; color: #DC2626; }
+    .pill-lhdn-draft { background-color: #FEF3C7; color: #B45309; }
+    .pill-lhdn-pending { background-color: #F1F5F9; color: #64748B; }
 
     .order-icon-box {
         width: 40px;
@@ -95,25 +73,32 @@
 <!-- Header Row -->
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
     <div>
-        <h4 class="fw-bold mb-0">Order Ledger, E-Invoices & Lorry DO</h4>
-        <small class="text-muted">View transactions, LHDN validation status, and print delivery orders</small>
+        <h4 class="fw-bold mb-0">Order Ledger, Local MyInvois & Lorry DO</h4>
+        <small class="text-muted">View transactions, MyInvois lifecycle status, UBL 2.1 exports, and printable PDFs</small>
     </div>
-    <a href="{{ route('pos') }}" class="btn btn-primary fw-bold">
-        <i class="bi bi-plus-lg me-1"></i> New POS Order
-    </a>
+    <div class="d-flex align-items-center gap-2">
+        <a href="{{ route('orders.report') }}" class="btn btn-light border text-dark fw-semibold">
+            <i class="bi bi-journal-check text-primary me-1"></i> Daily Issuance Report
+        </a>
+        <a href="{{ route('pos') }}" class="btn btn-primary fw-bold">
+            <i class="bi bi-plus-lg me-1"></i> New POS Order
+        </a>
+    </div>
 </div>
 
 <!-- Search & Quick Filter Bar -->
 <div class="ledger-top-bar d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4">
     <div class="d-flex align-items-center gap-2 flex-grow-1" style="min-width: 220px;">
         <i class="bi bi-search text-muted"></i>
-        <input type="text" id="order_search_input" class="ledger-search-input" placeholder="Search Order ID, customer name, LHDN UIN, or site address..." oninput="filterOrderLedger()">
+        <input type="text" id="order_search_input" class="ledger-search-input" placeholder="Search Order ID, customer name, LHDN UUID/UIN, or site address..." oninput="filterOrderLedger()">
     </div>
     <div class="d-flex align-items-center gap-1 flex-wrap">
-        <button type="button" class="ledger-filter-pill active" onclick="setOrderFilter('ALL', this)">All Orders</button>
-        <button type="button" class="ledger-filter-pill" onclick="setOrderFilter('HUTANG', this)">Hutang (Credit)</button>
-        <button type="button" class="ledger-filter-pill" onclick="setOrderFilter('LORRY', this)">Lorry Delivery</button>
-        <button type="button" class="ledger-filter-pill" onclick="setOrderFilter('LHDN', this)">LHDN Validated</button>
+        @foreach(['ALL' => 'All', 'VALID' => 'Valid', 'INVALID' => 'Invalid', 'DRAFT' => 'Draft', 'PENDING_CONSOLIDATION' => 'Pending Consol.', 'CONSOLIDATED' => 'Consolidated', 'CANCELLED' => 'Cancelled'] as $code => $label)
+            <a href="{{ route('orders.index', ['status' => $code]) }}"
+               class="ledger-filter-pill {{ $statusFilter === $code ? 'active' : '' }}">
+                {{ $label }}
+            </a>
+        @endforeach
     </div>
 </div>
 
@@ -127,9 +112,9 @@
                     <th>Customer / Contractor</th>
                     <th>Payment Term</th>
                     <th>Fulfillment Mode</th>
-                    <th>LHDN Status</th>
+                    <th>MyInvois Status</th>
                     <th class="text-end">Total (RM)</th>
-                    <th class="text-end pe-3">Print / View</th>
+                    <th class="text-end pe-3">Actions</th>
                 </tr>
             </thead>
             <tbody id="order_ledger_body">
@@ -139,13 +124,16 @@
                     $customerName = $order->customer ? $order->customer->name : 'Walk-in Customer';
                     $isHutang = $order->payment_status === 'CREDIT_HUTANG';
                     $isLorry = $order->delivery_type === 'SITE_DELIVERY';
-                    $isLhdnValid = in_array($order->lhdn_status, ['VALIDATED', 'CONSOLIDATED']);
+                    $statusPillClass = match($order->lhdn_status) {
+                        'VALID', 'VALIDATED', 'CONSOLIDATED' => 'pill-lhdn-ok',
+                        'INVALID', 'CANCELLED' => 'pill-lhdn-invalid',
+                        'DRAFT' => 'pill-lhdn-draft',
+                        default => 'pill-lhdn-pending',
+                    };
+                    $refUuid = $order->lhdn_uuid ?? $order->lhdn_uin;
                 @endphp
                 <tr class="order-ledger-row"
-                    data-search="{{ strtolower($paddedId . ' ' . $customerName . ' ' . ($order->lhdn_uin ?? '') . ' ' . ($order->delivery_address ?? '')) }}"
-                    data-hutang="{{ $isHutang ? '1' : '0' }}"
-                    data-lorry="{{ $isLorry ? '1' : '0' }}"
-                    data-lhdn="{{ $isLhdnValid ? '1' : '0' }}">
+                    data-search="{{ strtolower($paddedId . ' ' . $customerName . ' ' . ($refUuid ?? '') . ' ' . ($order->delivery_address ?? '')) }}">
                     <td class="ps-3">
                         <div class="d-flex align-items-center gap-3">
                             <div class="order-icon-box">
@@ -185,25 +173,33 @@
                         @endif
                     </td>
                     <td>
-                        <span class="soft-pill {{ $isLhdnValid ? 'pill-lhdn-ok' : 'pill-lhdn-pending' }}">
+                        <span class="soft-pill {{ $statusPillClass }}">
                             {{ $order->lhdn_status }}
                         </span>
-                        @if($order->lhdn_uin)
-                            <small class="text-muted d-block mt-1" style="font-size: 0.72rem;">{{ $order->lhdn_uin }}</small>
+                        @if($refUuid)
+                            <small class="text-muted d-block mt-1 text-truncate" style="max-width: 180px; font-size: 0.72rem;" title="{{ $refUuid }}">
+                                {{ $refUuid }}
+                            </small>
                         @endif
                     </td>
                     <td class="text-end fw-bold text-primary">
-                        RM {{ number_format($order->total_amount, 2) }}
+                        RM {{ number_format((float) $order->total_amount, 2) }}
                     </td>
-                    <td class="text-end pe-3">
+                    <td class="text-end pe-3 text-nowrap">
                         <a href="{{ route('invoice.show', $order->id) }}" class="btn btn-sm btn-light border text-dark fw-semibold">
-                            <i class="bi bi-printer text-primary me-1"></i> Invoice / DO
+                            <i class="bi bi-printer text-primary me-1"></i> View
+                        </a>
+                        <a href="{{ route('invoice.pdf', $order->id) }}" class="btn btn-sm btn-light border text-danger" title="Download PDF">
+                            <i class="bi bi-file-earmark-pdf"></i>
+                        </a>
+                        <a href="{{ route('invoice.ubl', ['order' => $order->id, 'format' => 'json']) }}" class="btn btn-sm btn-light border text-secondary" title="Download UBL 2.1 JSON">
+                            <i class="bi bi-filetype-json"></i>
                         </a>
                     </td>
                 </tr>
                 @empty
                 <tr>
-                    <td colspan="7" class="text-center py-5 text-muted small">No orders recorded yet.</td>
+                    <td colspan="7" class="text-center py-5 text-muted small">No orders found for this status filter.</td>
                 </tr>
                 @endforelse
 
@@ -216,15 +212,6 @@
 </div>
 
 <script>
-    let currentOrderFilter = 'ALL';
-
-    function setOrderFilter(type, btnEl) {
-        currentOrderFilter = type;
-        document.querySelectorAll('.ledger-filter-pill').forEach(b => b.classList.remove('active'));
-        btnEl.classList.add('active');
-        filterOrderLedger();
-    }
-
     function filterOrderLedger() {
         const query = document.getElementById('order_search_input').value.toLowerCase().trim();
         const rows = document.querySelectorAll('.order-ledger-row');
@@ -232,13 +219,7 @@
 
         rows.forEach(row => {
             const matchesSearch = !query || row.dataset.search.includes(query);
-            const matchesFilter =
-                currentOrderFilter === 'ALL' ||
-                (currentOrderFilter === 'HUTANG' && row.dataset.hutang === '1') ||
-                (currentOrderFilter === 'LORRY' && row.dataset.lorry === '1') ||
-                (currentOrderFilter === 'LHDN' && row.dataset.lhdn === '1');
-
-            if (matchesSearch && matchesFilter) {
+            if (matchesSearch) {
                 row.classList.remove('d-none');
                 visible++;
             } else {
@@ -252,7 +233,6 @@
         }
     }
 
-    // Automatically apply search query if redirected from the Dashboard search bar
     document.addEventListener('DOMContentLoaded', () => {
         const params = new URLSearchParams(window.location.search);
         const searchParam = params.get('search');

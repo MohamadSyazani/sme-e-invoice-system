@@ -25,8 +25,20 @@ class Order extends Model
         'delivery_type',
         'delivery_address',
         'invoice_type',
+        'document_type_code',
         'lhdn_status',
         'lhdn_uin',
+        'lhdn_uuid',
+        'lhdn_long_id',
+        'lhdn_validated_at',
+        'lhdn_cancelled_at',
+        'cancellation_reason',
+        'lhdn_errors',
+        'claim_token',
+        'is_paperless',
+        'telegram_dispatched_at',
+        'telegram_dispatch_count',
+        'pdf_download_count',
         'raw_ai_prompt',
     ];
 
@@ -39,6 +51,13 @@ class Order extends Model
             'total_amount' => 'decimal:2',
             'points_earned' => 'integer',
             'points_redeemed' => 'integer',
+            'lhdn_errors' => 'array',
+            'lhdn_validated_at' => 'datetime',
+            'lhdn_cancelled_at' => 'datetime',
+            'telegram_dispatched_at' => 'datetime',
+            'is_paperless' => 'boolean',
+            'telegram_dispatch_count' => 'integer',
+            'pdf_download_count' => 'integer',
         ];
     }
 
@@ -55,5 +74,35 @@ class Order extends Model
     public function customer(): BelongsTo
     {
         return $this->belongsTo(Customer::class);
+    }
+
+    /**
+     * LHDN MyInvois permits cancellation only within 72 hours of validation.
+     */
+    public function canBeCancelled(): bool
+    {
+        if (! in_array($this->lhdn_status, ['VALID', 'VALIDATED'], true)) {
+            return false;
+        }
+
+        if ($this->lhdn_validated_at === null) {
+            return false;
+        }
+
+        return now()->lessThanOrEqualTo($this->lhdn_validated_at->copy()->addHours(72));
+    }
+
+    /**
+     * Whole hours remaining inside the 72-hour LHDN cancellation window.
+     */
+    public function remainingCancellationHours(): int
+    {
+        if (! $this->canBeCancelled() || $this->lhdn_validated_at === null) {
+            return 0;
+        }
+
+        $deadline = $this->lhdn_validated_at->copy()->addHours(72);
+
+        return max(0, (int) floor(now()->diffInMinutes($deadline, false) / 60));
     }
 }

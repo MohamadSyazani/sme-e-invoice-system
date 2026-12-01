@@ -248,8 +248,13 @@
                 </li>
 
                 <li>
-                    <a href="{{ route('orders.index') }}" class="rail-link {{ request()->routeIs('orders.*') || request()->routeIs('invoice.*') ? 'active' : '' }}" title="Orders & Lorry DO">
+                    <a href="{{ route('orders.index') }}" class="rail-link {{ request()->routeIs('orders.index') || request()->routeIs('invoice.*') ? 'active' : '' }}" title="Orders & Lorry DO">
                         <i class="bi bi-receipt"></i>
+                    </a>
+                </li>
+                <li>
+                    <a href="{{ route('orders.report') }}" class="rail-link {{ request()->routeIs('orders.report') ? 'active' : '' }}" title="Daily Issuance Report">
+                        <i class="bi bi-journal-check"></i>
                     </a>
                 </li>
 
@@ -333,6 +338,7 @@
             @endif
             <li class="nav-item"><a href="{{ route('pos') }}" class="nav-link text-dark fw-semibold"><i class="bi bi-bag-check me-2"></i>POS Terminal</a></li>
             <li class="nav-item"><a href="{{ route('orders.index') }}" class="nav-link text-dark fw-semibold"><i class="bi bi-receipt me-2"></i>Orders & Lorry DO</a></li>
+            <li class="nav-item"><a href="{{ route('orders.report') }}" class="nav-link text-dark fw-semibold"><i class="bi bi-journal-check me-2"></i>Daily Issuance Report</a></li>
             <li class="nav-item"><a href="{{ route('customers.index') }}" class="nav-link text-dark fw-semibold"><i class="bi bi-person-vcard me-2"></i>Contractors</a></li>
             @if(Auth::user() && Auth::user()->role === 'OWNER')
             <li class="nav-item"><a href="{{ route('customers.report') }}" class="nav-link text-dark fw-semibold"><i class="bi bi-file-earmark-bar-graph me-2"></i>Buyer Compliance</a></li>

@@ -6,6 +6,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\ProductController;
+use App\Http\Controllers\PublicVerificationController;
 use App\Http\Controllers\StaffController;
 use App\Http\Controllers\SupplierProfileController;
 use App\Http\Middleware\OwnerAccess;
@@ -16,6 +17,10 @@ Route::post('/login', [AuthController::class, 'login'])
     ->middleware('throttle:10,1')
     ->name('login.submit');
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
+
+Route::get('/verify/{uuid}', [PublicVerificationController::class, 'show'])
+    ->middleware('throttle:30,1')
+    ->name('invoice.verify');
 
 Route::middleware('auth')->group(function () {
 
@@ -58,8 +63,13 @@ Route::middleware('auth')->group(function () {
     Route::post('/pos/parse-ai-order', [PosController::class, 'parseAiOrder'])->name('pos.parse.ai');
 
     Route::get('/orders', [InvoiceController::class, 'index'])->name('orders.index');
+    Route::get('/orders/report', [InvoiceController::class, 'report'])->name('orders.report');
     Route::post('/orders/{id}/send-telegram', [PosController::class, 'sendTelegram'])->name('invoice.telegram');
     Route::get('/invoice/{order}', [InvoiceController::class, 'show'])->name('invoice.show');
+    Route::get('/invoice/{order}/pdf', [InvoiceController::class, 'downloadPdf'])->name('invoice.pdf');
+    Route::get('/invoice/{order}/ubl', [InvoiceController::class, 'downloadUbl'])->name('invoice.ubl');
+    Route::post('/invoice/{order}/resubmit', [InvoiceController::class, 'resubmit'])->name('invoice.resubmit');
+    Route::post('/invoice/{order}/cancel', [InvoiceController::class, 'cancel'])->name('invoice.cancel');
 
     Route::get('/customers', [CustomerController::class, 'index'])->name('customers.index');
     Route::post('/customers', [CustomerController::class, 'store'])->name('customers.store');

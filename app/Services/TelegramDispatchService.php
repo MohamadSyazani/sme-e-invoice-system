@@ -4,13 +4,16 @@ namespace App\Services;
 
 use App\Models\Customer;
 use App\Models\Order;
-use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
 class TelegramDispatchService
 {
+    public function __construct(
+        private readonly InvoicePdfService $pdfService,
+    ) {}
+
     /**
      * Render a PDF e-invoice to a unique temporary path and dispatch it via Telegram.
      */
@@ -36,19 +39,10 @@ class TelegramDispatchService
             .'💰 Grand Total: RM '.number_format((float) $order->total_amount, 2)."\n\n"
             .'📄 Please find your official PDF E-Invoice attached.';
 
-        $tempFilePath = tempnam(sys_get_temp_dir(), 'einvoice_');
-        if ($tempFilePath === false) {
-            Log::error('Failed to allocate temporary PDF file for Telegram dispatch', [
-                'order_id' => $order->id,
-            ]);
-
-            return false;
-        }
+        $tempFilePath = null;
 
         try {
-            $pdf = Pdf::loadView('invoices.pdf', compact('order'))->setPaper('a4', 'portrait');
-            file_put_contents($tempFilePath, $pdf->output());
-
+            $tempFilePath = $this->pdfService->writeTempPdf($order);
             $fileName = "E-Invoice_{$invoiceNo}.pdf";
             $endpoint = 'https://api.telegram.org/bot'.$telegramToken.'/sendDocument';
             $verifySsl = (bool) config('services.http.verify_ssl', true);
@@ -73,6 +67,12 @@ class TelegramDispatchService
                 return false;
             }
 
+            $order->forceFill([
+                'telegram_dispatched_at' => now(),
+                'telegram_dispatch_count' => ((int) $order->telegram_dispatch_count) + 1,
+                'is_paperless' => true,
+            ])->save();
+
             return true;
         } catch (Throwable $e) {
             Log::error('Telegram PDF dispatch exception', [
@@ -83,7 +83,7 @@ class TelegramDispatchService
 
             return false;
         } finally {
-            if (is_file($tempFilePath)) {
+            if ($tempFilePath !== null && is_file($tempFilePath)) {
                 @unlink($tempFilePath);
             }
         }

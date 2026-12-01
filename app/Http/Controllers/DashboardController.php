@@ -35,7 +35,7 @@ class DashboardController extends Controller
 
         $pendingLhdnCount = Order::where('lhdn_status', 'PENDING_CONSOLIDATION')->count();
         $pendingLhdnAmount = Order::where('lhdn_status', 'PENDING_CONSOLIDATION')->sum('total_amount');
-        $validatedLhdnCount = Order::whereIn('lhdn_status', ['VALIDATED', 'CONSOLIDATED'])->count();
+        $validatedLhdnCount = Order::whereIn('lhdn_status', ['VALID', 'VALIDATED', 'CONSOLIDATED'])->count();
 
         $lowStockProducts = Product::whereColumn('stock_quantity', '<=', 'low_stock_threshold')
             ->where('status', 'ACTIVE')

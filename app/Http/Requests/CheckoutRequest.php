@@ -56,6 +56,7 @@ class CheckoutRequest extends FormRequest
             'delivery_type' => ['required', 'string', 'in:COUNTER_PICKUP,SITE_DELIVERY'],
             'delivery_address' => ['nullable', 'string', 'max:500', 'required_if:delivery_type,SITE_DELIVERY'],
             'invoice_type' => ['required', 'string', 'in:STANDARD_RECEIPT,LHDN_EINVOICE'],
+            'save_as_draft' => ['nullable', 'boolean'],
             'redeem_points' => ['nullable', 'integer', 'min:0'],
             'raw_ai_prompt' => ['nullable', 'string', 'max:2000'],
             'telegram_chat_id' => ['nullable', 'string', 'max:100'],

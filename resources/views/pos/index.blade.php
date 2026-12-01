@@ -445,6 +445,13 @@
                         </div>
                     </div>
 
+                    <div class="form-check mb-2">
+                        <input class="form-check-input" type="checkbox" name="save_as_draft" value="1" id="save_as_draft_check">
+                        <label class="form-check-label small fw-semibold text-secondary" for="save_as_draft_check">
+                            Save as Draft E-Invoice (submit to MyInvois later)
+                        </label>
+                    </div>
+
                     <button type="submit" id="btn_checkout" class="btn btn-primary w-100 fw-bold py-2">
                         Complete Checkout & Dispatch
                     </button>
