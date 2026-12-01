@@ -561,6 +561,108 @@
 </div>
 
 <script>
+function renderAiError(container, message) {
+    container.replaceChildren();
+    const errDiv = document.createElement('div');
+    errDiv.className = 'text-danger fw-bold';
+    errDiv.textContent = message;
+    container.appendChild(errDiv);
+}
+
+function renderAiInsights(container, data) {
+    container.replaceChildren();
+
+    const headerRow = document.createElement('div');
+    headerRow.className = 'd-flex justify-content-between align-items-center mb-3';
+
+    const headerLeft = document.createElement('div');
+    headerLeft.className = 'd-flex align-items-center gap-2 flex-wrap';
+
+    const liveBadge = document.createElement('span');
+    liveBadge.className = 'badge rounded-pill px-3 py-1 fw-bold';
+    liveBadge.style.background = '#E0F2FE';
+    liveBadge.style.color = '#0284C7';
+    liveBadge.textContent = 'LIVE GROQ INTELLIGENCE';
+
+    const subNote = document.createElement('small');
+    subNote.className = 'text-muted';
+    subNote.textContent = 'Generated from active Senawang inventory & contractor order ledger';
+
+    headerLeft.appendChild(liveBadge);
+    headerLeft.appendChild(subNote);
+    headerRow.appendChild(headerLeft);
+    container.appendChild(headerRow);
+
+    const grid = document.createElement('div');
+    grid.className = 'ai-insight-grid';
+
+    const palette = [
+        { bg: '#E0F2FE', color: '#0284C7', icon: 'bi-cloud-rain-heavy-fill' },
+        { bg: '#DBEAFE', color: '#1D4ED8', icon: 'bi-diagram-3-fill' },
+        { bg: '#DCFCE7', color: '#15803D', icon: 'bi-box2-heart-fill' }
+    ];
+
+    const cards = Array.isArray(data.cards) ? data.cards : [];
+    if (cards.length === 0) {
+        renderAiError(container, 'No AI insights available yet.');
+        return;
+    }
+
+    cards.forEach((card, idx) => {
+        const theme = palette[idx % palette.length];
+        const cardEl = document.createElement('div');
+        cardEl.className = 'ai-mini-card';
+
+        const cardHeader = document.createElement('div');
+        cardHeader.className = 'ai-mini-header';
+
+        const iconBox = document.createElement('div');
+        iconBox.className = 'ai-mini-icon';
+        iconBox.style.background = theme.bg;
+        iconBox.style.color = theme.color;
+
+        const iconEl = document.createElement('i');
+        iconEl.className = `bi ${theme.icon}`;
+        iconBox.appendChild(iconEl);
+
+        const titleWrap = document.createElement('div');
+        const titleEl = document.createElement('div');
+        titleEl.className = 'fw-bold small text-dark';
+        titleEl.textContent = card.title || 'AI Insight';
+
+        const badgeEl = document.createElement('small');
+        badgeEl.className = 'text-muted';
+        badgeEl.style.fontSize = '0.7rem';
+        badgeEl.textContent = card.badge || 'Operations';
+
+        titleWrap.appendChild(titleEl);
+        titleWrap.appendChild(badgeEl);
+        cardHeader.appendChild(iconBox);
+        cardHeader.appendChild(titleWrap);
+        cardEl.appendChild(cardHeader);
+
+        const list = document.createElement('ul');
+        if (card.summary) {
+            const summaryItem = document.createElement('li');
+            summaryItem.textContent = card.summary;
+            list.appendChild(summaryItem);
+        }
+        if (card.action) {
+            const actionItem = document.createElement('li');
+            const actionLabel = document.createElement('strong');
+            actionLabel.textContent = 'Recommended Action: ';
+            actionItem.appendChild(actionLabel);
+            actionItem.appendChild(document.createTextNode(card.action));
+            list.appendChild(actionItem);
+        }
+
+        cardEl.appendChild(list);
+        grid.appendChild(cardEl);
+    });
+
+    container.appendChild(grid);
+}
+
 document.getElementById('btn-generate-ai')?.addEventListener('click', function () {
     const btn = this;
     const loading = document.getElementById('ai-loading');
@@ -570,23 +672,25 @@ document.getElementById('btn-generate-ai')?.addEventListener('click', function (
     loading.classList.remove('d-none');
     container.classList.add('d-none');
 
-    fetch("{{ route('api.ai.insights') }}")
+    fetch("{{ route('api.ai.insights') }}", {
+        headers: { 'Accept': 'application/json' }
+    })
         .then(res => res.json())
         .then(data => {
             loading.classList.add('d-none');
             btn.disabled = false;
             container.classList.remove('d-none');
             if (data.status === 'success') {
-                container.innerHTML = data.insights;
+                renderAiInsights(container, data);
             } else {
-                container.innerHTML = `<div class="text-danger fw-bold">Error: ${data.message}</div>`;
+                renderAiError(container, `Error: ${data.message || 'Unable to generate insights.'}`);
             }
         })
         .catch(err => {
             loading.classList.add('d-none');
             btn.disabled = false;
             container.classList.remove('d-none');
-            container.innerHTML = `<div class="text-danger fw-bold">Request failed: ${err.message}</div>`;
+            renderAiError(container, `Request failed: ${err.message}`);
         });
 });
 </script>

@@ -7,116 +7,21 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\User;
-use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class OwnerAccessAndConfigTest extends TestCase
 {
+    use RefreshDatabase;
+
     protected function setUp(): void
     {
         parent::setUp();
 
         $this->assertSame('sqlite', config('database.default'));
         $this->assertSame(':memory:', config('database.connections.sqlite.database'));
-
-        foreach (['order_items', 'orders', 'shop_expenses', 'user_login_logs', 'products', 'customers', 'users'] as $table) {
-            Schema::dropIfExists($table);
-        }
-
-        Schema::create('users', function (Blueprint $table): void {
-            $table->id();
-            $table->string('name', 100);
-            $table->string('username', 50)->unique();
-            $table->string('password');
-            $table->string('role', 20)->default('CASHIER');
-            $table->string('status', 20)->default('ACTIVE');
-            $table->rememberToken();
-            $table->timestamps();
-        });
-
-        Schema::create('user_login_logs', function (Blueprint $table): void {
-            $table->id();
-            $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();
-            $table->timestamp('login_at')->nullable();
-            $table->string('ip_address', 45)->nullable();
-            $table->text('user_agent')->nullable();
-            $table->timestamps();
-        });
-
-        Schema::create('customers', function (Blueprint $table): void {
-            $table->id();
-            $table->string('name');
-            $table->string('phone')->unique();
-            $table->string('email')->nullable();
-            $table->string('telegram_chat_id', 100)->nullable();
-            $table->string('customer_type', 20)->default('WALK_IN');
-            $table->decimal('credit_limit', 10, 2)->default(5000.00);
-            $table->decimal('current_debt', 10, 2)->default(0.00);
-            $table->integer('loyalty_points')->default(0);
-            $table->timestamps();
-        });
-
-        Schema::create('products', function (Blueprint $table): void {
-            $table->id();
-            $table->string('sku', 50)->unique();
-            $table->string('name', 150);
-            $table->string('category', 100)->default('General Hardware');
-            $table->text('description')->nullable();
-            $table->string('image_url')->nullable();
-            $table->string('unit_type', 20)->default('PIECE');
-            $table->string('bulk_unit_type', 20)->nullable();
-            $table->integer('bulk_conversion_rate')->nullable();
-            $table->string('lhdn_class_code', 10)->nullable()->default('022');
-            $table->decimal('supplier_cost_price', 10, 2);
-            $table->decimal('retail_selling_price', 10, 2);
-            $table->decimal('bulk_selling_price', 10, 2)->nullable();
-            $table->integer('stock_quantity')->default(0);
-            $table->integer('low_stock_threshold')->default(10);
-            $table->string('status', 20)->default('ACTIVE');
-            $table->string('image_path')->nullable();
-            $table->timestamps();
-        });
-
-        Schema::create('orders', function (Blueprint $table): void {
-            $table->id();
-            $table->foreignId('user_id')->constrained('users');
-            $table->foreignId('customer_id')->nullable()->constrained('customers')->nullOnDelete();
-            $table->decimal('total_amount', 10, 2);
-            $table->string('payment_method')->default('CASH');
-            $table->string('payment_status', 20)->default('PAID');
-            $table->string('delivery_type', 20)->default('COUNTER_PICKUP');
-            $table->text('delivery_address')->nullable();
-            $table->string('invoice_type', 30)->default('STANDARD_RECEIPT');
-            $table->string('lhdn_status', 30)->default('PENDING_CONSOLIDATION');
-            $table->string('lhdn_uin', 100)->nullable();
-            $table->text('raw_ai_prompt')->nullable();
-            $table->timestamps();
-        });
-
-        Schema::create('order_items', function (Blueprint $table): void {
-            $table->id();
-            $table->foreignId('order_id')->constrained('orders')->cascadeOnDelete();
-            $table->foreignId('product_id')->constrained('products');
-            $table->integer('quantity');
-            $table->string('unit_sold', 20)->default('PIECE');
-            $table->decimal('recorded_cost_price', 10, 2)->default(0.00);
-            $table->decimal('unit_price', 10, 2);
-            $table->decimal('subtotal', 10, 2);
-            $table->timestamps();
-        });
-
-        Schema::create('shop_expenses', function (Blueprint $table): void {
-            $table->id();
-            $table->foreignId('recorded_by')->constrained('users');
-            $table->string('category', 30);
-            $table->decimal('amount', 10, 2);
-            $table->date('expense_date');
-            $table->string('description');
-            $table->timestamps();
-        });
     }
 
     private function createUser(string $name, string $username, string $role): User
@@ -178,6 +83,8 @@ class OwnerAccessAndConfigTest extends TestCase
         $this->assertArrayHasKey('telegram', config('services'));
         $this->assertArrayHasKey('bot_token', config('services.telegram'));
         $this->assertArrayHasKey('default_chat_id', config('services.telegram'));
+        $this->assertArrayHasKey('http', config('services'));
+        $this->assertArrayHasKey('verify_ssl', config('services.http'));
 
         $owner = $this->createUser('Shop Owner', 'owner_cfg', 'OWNER');
 

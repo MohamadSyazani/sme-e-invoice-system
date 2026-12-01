@@ -3,11 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Models\Product;
+use App\Services\GeminiVisionService;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Http;
 
 class ProductController extends Controller
 {
+    public function __construct(
+        private readonly GeminiVisionService $geminiVision,
+    ) {}
+
     public function index()
     {
         $products = Product::where('status', 'ACTIVE')
@@ -35,50 +39,15 @@ class ProductController extends Controller
             'hardware_image' => 'required|image|max:4096',
         ]);
 
-        $imagePath = $request->file('hardware_image')->getPathname();
-        $base64Image = base64_encode(file_get_contents($imagePath));
-        $mimeType = $request->file('hardware_image')->getMimeType();
+        $result = $this->geminiVision->scanHardwareImage($request->file('hardware_image'));
 
-        $apiKey = trim((string) config('services.gemini.api_key', ''));
-
-        if (empty($apiKey)) {
-            return back()->with('error', 'System Error: Gemini API Key is missing.');
+        if ($result['status'] === 'success') {
+            return back()
+                ->with('ai_data', $result['data'] ?? [])
+                ->with('success', 'Image scanned successfully!');
         }
 
-        $url = "https://generativelanguage.googleapis.com/v1/models/gemini-2.5-flash:generateContent?key={$apiKey}";
-
-        $payload = [
-            'contents' => [
-                [
-                    'parts' => [
-                        ['text' => 'You are a hardware store assistant. Analyze this image and return a JSON object with these exact keys: "name" (string), "category" (string), "sku" (string, generate a short logical SKU like HW-XXX), "unit_type" (string, choose from PIECE, BAG, KG, METER, BOX, TIN, ROLL, SET). Output ONLY raw JSON, no markdown formatting.'],
-                        [
-                            'inline_data' => [
-                                'mime_type' => $mimeType,
-                                'data' => $base64Image,
-                            ],
-                        ],
-                    ],
-                ],
-            ],
-        ];
-
-        $response = Http::withoutVerifying()->withHeaders(['Content-Type' => 'application/json'])->post($url, $payload);
-
-        if ($response->successful()) {
-            $rawText = $response->json('candidates.0.content.parts.0.text');
-            $cleanJson = trim(str_replace(['```json', '```'], '', $rawText));
-            $result = json_decode($cleanJson, true);
-
-            return back()->with('ai_data', $result)->with('success', 'Image scanned successfully!');
-        }
-
-        $diagnostic = Http::withoutVerifying()->get("https://generativelanguage.googleapis.com/v1/models?key={$apiKey}");
-        $availableModels = collect($diagnostic->json('models'))->pluck('name')->filter(function ($name) {
-            return str_contains($name, 'gemini');
-        })->implode(', ');
-
-        return back()->with('error', 'Google API Error: '.$response->json('error.message').' || AVAILABLE MODELS: '.$availableModels);
+        return back()->with('error', $result['message'] ?? 'Unable to scan hardware image.');
     }
 
     public function store(Request $request)

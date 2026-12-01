@@ -2,9 +2,11 @@
 
 namespace Database\Seeders;
 
+use App\Models\Customer;
 use App\Models\User;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Facades\Hash;
 
 class DatabaseSeeder extends Seeder
 {
@@ -15,11 +17,37 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // User::factory(10)->create();
+        User::firstOrCreate(
+            ['username' => 'owner'],
+            [
+                'name' => 'Shop Owner',
+                'password' => Hash::make('password123'),
+                'role' => 'OWNER',
+                'status' => 'ACTIVE',
+            ]
+        );
 
-        User::factory()->create([
-            'name' => 'Test User',
-            'email' => 'test@example.com',
-        ]);
+        User::firstOrCreate(
+            ['username' => 'cashier'],
+            [
+                'name' => 'POS Cashier',
+                'password' => Hash::make('password123'),
+                'role' => 'CASHIER',
+                'status' => 'ACTIVE',
+            ]
+        );
+
+        Customer::firstOrCreate(
+            ['phone' => '000-0000000'],
+            [
+                'name' => 'Walk-In Customer',
+                'email' => null,
+                'telegram_chat_id' => null,
+                'customer_type' => 'WALK_IN',
+                'credit_limit' => 0.00,
+                'current_debt' => 0.00,
+                'loyalty_points' => 0,
+            ]
+        );
     }
 }

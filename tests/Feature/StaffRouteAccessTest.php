@@ -3,31 +3,20 @@
 namespace Tests\Feature;
 
 use App\Models\User;
-use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class StaffRouteAccessTest extends TestCase
 {
+    use RefreshDatabase;
+
     protected function setUp(): void
     {
         parent::setUp();
 
         $this->assertSame('sqlite', config('database.default'));
         $this->assertSame(':memory:', config('database.connections.sqlite.database'));
-
-        Schema::dropIfExists('users');
-        Schema::create('users', function (Blueprint $table): void {
-            $table->id();
-            $table->string('name', 100);
-            $table->string('username', 50)->unique();
-            $table->string('password');
-            $table->string('role', 20)->default('CASHIER');
-            $table->string('status', 20)->default('ACTIVE');
-            $table->rememberToken();
-            $table->timestamps();
-        });
     }
 
     private function createUser(string $name, string $username, string $role): User

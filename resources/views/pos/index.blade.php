@@ -242,6 +242,11 @@
                 <i class="bi bi-exclamation-circle-fill me-1"></i> {{ session('error') }}
             </div>
         @endif
+        @if($errors->any())
+            <div class="alert alert-danger border-0 rounded-4 shadow-sm fw-semibold py-2 px-3 small mb-3">
+                <i class="bi bi-exclamation-circle-fill me-1"></i> {{ $errors->first() }}
+            </div>
+        @endif
 
         <!-- AI Contractor WhatsApp / Telegram Order Parser -->
         <div class="ai-parser-card mb-3">
@@ -452,7 +457,16 @@
     let cart = [];
     let currentPosFilter = 'ALL';
 
-    function showPosPopup(type, title, subtitle, itemsHtmlArray) {
+    function escapeHtml(value) {
+        return String(value)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function showPosPopup(type, title, subtitle, entries) {
         const badge = document.getElementById('pos-modal-badge');
         const icon = document.getElementById('pos-modal-icon');
         const titleEl = document.getElementById('pos-modal-title');
@@ -474,7 +488,40 @@
 
         titleEl.innerText = title;
         subEl.innerText = subtitle;
-        listEl.innerHTML = itemsHtmlArray.map(line => `<div class="pos-modal-item">${line}</div>`).join('');
+        listEl.replaceChildren();
+
+        (entries || []).forEach(entry => {
+            const row = document.createElement('div');
+            row.className = 'pos-modal-item';
+
+            if (typeof entry === 'string') {
+                row.textContent = entry;
+            } else if (entry && typeof entry === 'object') {
+                if (entry.badge) {
+                    const pill = document.createElement('span');
+                    pill.className = `ai-warn-pill ${entry.badgeClass || 'pill-capped'}`;
+                    pill.textContent = entry.badge;
+                    row.appendChild(pill);
+                    row.appendChild(document.createTextNode(' '));
+                }
+
+                if (Array.isArray(entry.segments)) {
+                    entry.segments.forEach(seg => {
+                        if (seg.bold) {
+                            const strong = document.createElement('strong');
+                            strong.textContent = seg.text;
+                            row.appendChild(strong);
+                        } else {
+                            row.appendChild(document.createTextNode(seg.text));
+                        }
+                    });
+                } else if (entry.text) {
+                    row.appendChild(document.createTextNode(entry.text));
+                }
+            }
+
+            listEl.appendChild(row);
+        });
 
         const modalEl = document.getElementById('posFeedbackModal');
         const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
@@ -558,7 +605,17 @@
                     'warning',
                     'Stock Limit Reached',
                     'Insufficient warehouse stock for this unit:',
-                    [`<span class="ai-warn-pill pill-capped">Stock Cap</span> Need at least <strong>${getConversionRate(p, resolvedMode)} ${p.unit_type}</strong> for 1 ${unitLabel}, only <strong>${remainingBase} ${p.unit_type}</strong> available.`]
+                    [{
+                        badge: 'Stock Cap',
+                        badgeClass: 'pill-capped',
+                        segments: [
+                            { text: 'Need at least ' },
+                            { text: `${getConversionRate(p, resolvedMode)} ${p.unit_type}`, bold: true },
+                            { text: ` for 1 ${unitLabel}, only ` },
+                            { text: `${remainingBase} ${p.unit_type}`, bold: true },
+                            { text: ' available.' }
+                        ]
+                    }]
                 );
             }
             return;
@@ -576,7 +633,16 @@
                     'warning',
                     'Stock Limit Reached',
                     'Requested quantity exceeds available warehouse inventory:',
-                    [`<span class="ai-warn-pill pill-capped">Stock Cap</span> <strong>${p.name}</strong> capped at <strong>${maxQty} ${unitLabel}</strong> (${maxQty * rate} of ${remainingBase} ${p.unit_type} available).`]
+                    [{
+                        badge: 'Stock Cap',
+                        badgeClass: 'pill-capped',
+                        segments: [
+                            { text: p.name, bold: true },
+                            { text: ' capped at ' },
+                            { text: `${maxQty} ${unitLabel}`, bold: true },
+                            { text: ` (${maxQty * rate} of ${remainingBase} ${p.unit_type} available).` }
+                        ]
+                    }]
                 );
             }
         }
@@ -617,7 +683,17 @@
                     'warning',
                     'Stock Limit Reached',
                     'Cannot switch to bulk unit due to insufficient stock:',
-                    [`<span class="ai-warn-pill pill-capped">Stock Cap</span> Need at least <strong>${conversionRate} ${p.unit_type}</strong> for 1 ${p.bulk_unit_type}, only <strong>${remainingBase} ${p.unit_type}</strong> available.`]
+                    [{
+                        badge: 'Stock Cap',
+                        badgeClass: 'pill-capped',
+                        segments: [
+                            { text: 'Need at least ' },
+                            { text: `${conversionRate} ${p.unit_type}`, bold: true },
+                            { text: ` for 1 ${p.bulk_unit_type}, only ` },
+                            { text: `${remainingBase} ${p.unit_type}`, bold: true },
+                            { text: ' available.' }
+                        ]
+                    }]
                 );
                 return;
             }
@@ -633,7 +709,16 @@
                     'warning',
                     'Stock Limit Reached',
                     'Quantity adjusted to match available bulk packs:',
-                    [`<span class="ai-warn-pill pill-capped">Stock Cap</span> <strong>${p.name}</strong> capped at <strong>${maxBulkQty} ${p.bulk_unit_type}</strong> (${maxBulkQty * conversionRate} of ${remainingBase} ${p.unit_type} available).`]
+                    [{
+                        badge: 'Stock Cap',
+                        badgeClass: 'pill-capped',
+                        segments: [
+                            { text: p.name, bold: true },
+                            { text: ' capped at ' },
+                            { text: `${maxBulkQty} ${p.bulk_unit_type}`, bold: true },
+                            { text: ` (${maxBulkQty * conversionRate} of ${remainingBase} ${p.unit_type} available).` }
+                        ]
+                    }]
                 );
             }
         } else {
@@ -649,7 +734,16 @@
                     'warning',
                     'Stock Limit Reached',
                     'Quantity adjusted to match available base stock:',
-                    [`<span class="ai-warn-pill pill-capped">Stock Cap</span> <strong>${p.name}</strong> capped at <strong>${maxBaseQty} ${p.unit_type}</strong>.`]
+                    [{
+                        badge: 'Stock Cap',
+                        badgeClass: 'pill-capped',
+                        segments: [
+                            { text: p.name, bold: true },
+                            { text: ' capped at ' },
+                            { text: `${maxBaseQty} ${p.unit_type}`, bold: true },
+                            { text: '.' }
+                        ]
+                    }]
                 );
             }
         }
@@ -672,7 +766,17 @@
                     'warning',
                     'Stock Limit Reached',
                     'Insufficient warehouse inventory for this item:',
-                    [`<span class="ai-warn-pill pill-capped">Stock Cap</span> Need at least <strong>${conversionRate} ${p.unit_type}</strong> for 1 ${item.unit_label}, only <strong>${remainingBase} ${p.unit_type}</strong> available.`]
+                    [{
+                        badge: 'Stock Cap',
+                        badgeClass: 'pill-capped',
+                        segments: [
+                            { text: 'Need at least ' },
+                            { text: `${conversionRate} ${p.unit_type}`, bold: true },
+                            { text: ` for 1 ${item.unit_label}, only ` },
+                            { text: `${remainingBase} ${p.unit_type}`, bold: true },
+                            { text: ' available.' }
+                        ]
+                    }]
                 );
                 cart.splice(index, 1);
                 updateCartUI();
@@ -685,7 +789,16 @@
                     'warning',
                     'Stock Limit Reached',
                     'Requested quantity exceeds available warehouse inventory:',
-                    [`<span class="ai-warn-pill pill-capped">Stock Cap</span> <strong>${p.name}</strong> capped at <strong>${maxQty} ${item.unit_label}</strong> (${maxQty * conversionRate} of ${remainingBase} ${p.unit_type} available).`]
+                    [{
+                        badge: 'Stock Cap',
+                        badgeClass: 'pill-capped',
+                        segments: [
+                            { text: p.name, bold: true },
+                            { text: ' capped at ' },
+                            { text: `${maxQty} ${item.unit_label}`, bold: true },
+                            { text: ` (${maxQty * conversionRate} of ${remainingBase} ${p.unit_type} available).` }
+                        ]
+                    }]
                 );
             }
         }
@@ -702,7 +815,15 @@
                 'error',
                 'Floor Margin Guardrail',
                 'Negotiated unit price violates the Cost + 8% minimum lock:',
-                [`Cannot bargain <strong>${item.name} (${item.unit_label})</strong> below <strong>RM ${item.min_safe_price.toFixed(2)}</strong>.`]
+                [{
+                    segments: [
+                        { text: 'Cannot bargain ' },
+                        { text: `${item.name} (${item.unit_label})`, bold: true },
+                        { text: ' below ' },
+                        { text: `RM ${item.min_safe_price.toFixed(2)}`, bold: true },
+                        { text: '.' }
+                    ]
+                }]
             );
             item.price = item.min_safe_price;
         } else {
@@ -729,15 +850,17 @@
         cart.forEach((item, index) => {
             let subtotal = item.price * item.qty;
             total += subtotal;
+            const safeName = escapeHtml(item.name);
+            const safeUnit = escapeHtml(item.unit_label);
 
             let bulkButton = item.has_bulk
-                ? `<button type="button" class="unit-switch-btn ms-1" onclick="toggleSaleMode(${index})" title="Switch Base/Bulk Unit">⇄ ${item.unit_label}</button>`
-                : `<span class="badge bg-light text-secondary border ms-1" style="font-size: 0.68rem;">${item.unit_label}</span>`;
+                ? `<button type="button" class="unit-switch-btn ms-1" onclick="toggleSaleMode(${index})" title="Switch Base/Bulk Unit">⇄ ${safeUnit}</button>`
+                : `<span class="badge bg-light text-secondary border ms-1" style="font-size: 0.68rem;">${safeUnit}</span>`;
 
             container.innerHTML += `
                 <div class="cart-row">
                     <div class="d-flex justify-content-between align-items-center mb-2">
-                        <div class="fw-bold text-truncate small" style="max-width: 72%;">${item.name} ${bulkButton}</div>
+                        <div class="fw-bold text-truncate small" style="max-width: 72%;">${safeName} ${bulkButton}</div>
                         <div class="fw-bold text-primary small">RM ${subtotal.toFixed(2)}</div>
                     </div>
                     <div class="row g-2 align-items-center">
@@ -759,7 +882,7 @@
                             </button>
                         </div>
                     </div>
-                    <small class="text-muted d-block mt-1" style="font-size: 0.7rem;">Floor Lock: RM ${item.min_safe_price.toFixed(2)} / ${item.unit_label}</small>
+                    <small class="text-muted d-block mt-1" style="font-size: 0.7rem;">Floor Lock: RM ${item.min_safe_price.toFixed(2)} / ${safeUnit}</small>
                 </div>
             `;
         });
@@ -883,7 +1006,16 @@
                         if (requestedQty > maxAddable) {
                             finalQty = maxAddable;
                             if (maxAddable > 0) {
-                                warnings.push(`<span class="ai-warn-pill pill-capped">Stock Cap</span> <strong>${p.name}</strong> capped at <strong>${maxAddable} ${unitLabel}</strong> (${maxAddable * conversionRate} of ${remainingBase} ${p.unit_type} available; requested ${requestedQty} ${unitLabel})`);
+                                warnings.push({
+                                    badge: 'Stock Cap',
+                                    badgeClass: 'pill-capped',
+                                    segments: [
+                                        { text: p.name, bold: true },
+                                        { text: ' capped at ' },
+                                        { text: `${maxAddable} ${unitLabel}`, bold: true },
+                                        { text: ` (${maxAddable * conversionRate} of ${remainingBase} ${p.unit_type} available; requested ${requestedQty} ${unitLabel})` }
+                                    ]
+                                });
                             }
                         }
 
@@ -891,13 +1023,31 @@
                             addToCart(parseInt(parsed.product_id, 10), finalQty, saleMode, true);
                             addedCount++;
                         } else {
-                            warnings.push(`<span class="ai-warn-pill pill-unmatched">Out of Stock</span> Skipped <strong>${p.name}</strong> (${remainingBase} ${p.unit_type} remaining; needs ${conversionRate} ${p.unit_type} per ${unitLabel})`);
+                            warnings.push({
+                                badge: 'Out of Stock',
+                                badgeClass: 'pill-unmatched',
+                                segments: [
+                                    { text: 'Skipped ' },
+                                    { text: p.name, bold: true },
+                                    { text: ` (${remainingBase} ${p.unit_type} remaining; needs ${conversionRate} ${p.unit_type} per ${unitLabel})` }
+                                ]
+                            });
                         }
                     });
 
                     if (data.unmatched && data.unmatched.length > 0) {
-                        const unmatchedList = data.unmatched.map(u => `<strong>${u}</strong>`).join(', ');
-                        warnings.push(`<span class="ai-warn-pill pill-unmatched">Not in Inventory</span> Unmatched items: ${unmatchedList}`);
+                        const unmatchedSegments = [{ text: 'Unmatched items: ' }];
+                        data.unmatched.forEach((u, idx) => {
+                            if (idx > 0) {
+                                unmatchedSegments.push({ text: ', ' });
+                            }
+                            unmatchedSegments.push({ text: String(u), bold: true });
+                        });
+                        warnings.push({
+                            badge: 'Not in Inventory',
+                            badgeClass: 'pill-unmatched',
+                            segments: unmatchedSegments
+                        });
                     }
 
                     if (warnings.length > 0) {

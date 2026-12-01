@@ -48,4 +48,8 @@ return [
         'default_chat_id' => env('TELEGRAM_CHAT_ID'),
     ],
 
+    'http' => [
+        'verify_ssl' => env('HTTP_VERIFY_SSL', true),
+    ],
+
 ];
