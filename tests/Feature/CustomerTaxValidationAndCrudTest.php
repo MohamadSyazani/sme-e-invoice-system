@@ -238,4 +238,49 @@ class CustomerTaxValidationAndCrudTest extends TestCase
         $this->assertStringContainsString('Small Works Enterprise', $csv);
         $this->assertStringNotContainsString('Archived Buyer', $csv);
     }
+
+    public function test_customer_trade_code_accessor_and_trade_pass_qr_modal_render(): void
+    {
+        $cashier = User::factory()->create(['role' => 'CASHIER', 'status' => 'ACTIVE']);
+
+        $walkIn = Customer::create([
+            'name' => 'Walk-In Customer',
+            'phone' => '000-0000000',
+            'lhdn_tin' => 'EI00000000010',
+            'customer_type' => 'WALK_IN',
+            'credit_limit' => 0.00,
+            'current_debt' => 0.00,
+            'loyalty_points' => 0,
+            'status' => 'ACTIVE',
+        ]);
+
+        $contractor = Customer::create([
+            'name' => 'Binaan Kilat Sdn Bhd',
+            'phone' => '012-9876543',
+            'lhdn_tin' => 'C2584910200',
+            'id_type' => 'BRN',
+            'id_value' => '202401012345',
+            'address_line' => '12 Jalan Industri',
+            'postcode' => '70450',
+            'city' => 'Seremban',
+            'state_code' => '05',
+            'customer_type' => 'CONTRACTOR',
+            'credit_limit' => 8000.00,
+            'current_debt' => 0.00,
+            'loyalty_points' => 0,
+            'status' => 'ACTIVE',
+        ]);
+
+        $this->assertNull($walkIn->trade_code);
+        $expectedTradeCode = 'CON-'.str_pad((string) $contractor->id, 3, '0', STR_PAD_LEFT);
+        $this->assertSame($expectedTradeCode, $contractor->trade_code);
+
+        $this->actingAs($cashier)
+            ->get(route('customers.index'))
+            ->assertOk()
+            ->assertSee($expectedTradeCode)
+            ->assertSee('Trade Pass')
+            ->assertSee('tradePassModal', false)
+            ->assertSee('data:image/svg+xml;base64,', false);
+    }
 }

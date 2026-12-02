@@ -33,13 +33,16 @@ class ConsolidatedEinvoiceController extends Controller
             ->orderByDesc('id')
             ->get();
 
+        $deadlineStatus = $this->consolidationService->getDeadlineStatus($period);
+
         return view('consolidation.index', compact(
             'period',
             'eligibleOrders',
             'eligibleSubtotal',
             'eligibleTax',
             'eligibleGrand',
-            'batches'
+            'batches',
+            'deadlineStatus'
         ));
     }
 

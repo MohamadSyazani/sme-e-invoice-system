@@ -1,6 +1,8 @@
 @extends('layouts.admin')
 
 @section('content')
+@include('partials.module-tabs', ['module' => 'orders'])
+
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
     <div>
         <h4 class="fw-bold mb-0">Buyer Self-Service E-Invoice Requests</h4>

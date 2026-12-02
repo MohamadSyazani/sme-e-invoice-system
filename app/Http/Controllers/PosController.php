@@ -26,17 +26,35 @@ class PosController extends Controller
         $products = Product::where('status', 'ACTIVE')->get();
         $customers = Customer::where('status', 'ACTIVE')->orderBy('name', 'asc')->get();
 
-        return view('pos.index', compact('products', 'customers'));
+        $posCustomerDirectory = $customers
+            ->reject(fn (Customer $customer): bool => $customer->isDefaultWalkIn())
+            ->values()
+            ->map(fn (Customer $customer): array => [
+                'id' => $customer->id,
+                'name' => $customer->name,
+                'phone' => (string) $customer->phone,
+                'customer_type' => (string) $customer->customer_type,
+                'trade_code' => (string) ($customer->trade_code ?? ''),
+                'credit_limit' => (float) $customer->credit_limit,
+                'current_debt' => (float) $customer->current_debt,
+                'available_credit' => max(0.0, round((float) $customer->credit_limit - (float) $customer->current_debt, 2)),
+                'loyalty_points' => (int) $customer->loyalty_points,
+                'is_tax_ready' => $customer->isTaxReady(),
+                'lhdn_tin' => (string) ($customer->lhdn_tin ?? ''),
+            ])
+            ->all();
+
+        return view('pos.index', compact('products', 'customers', 'posCustomerDirectory'));
     }
 
     public function parseAiOrder(Request $request)
     {
         $validated = $request->validate([
             'raw_text' => 'required|string|max:2000',
-            'mode' => 'nullable|in:direct,estimator',
+            'mode' => 'nullable|in:auto,direct,estimator',
         ]);
 
-        $mode = (string) ($validated['mode'] ?? 'direct');
+        $mode = (string) ($validated['mode'] ?? 'auto');
         $result = $this->aiOrderParser->parse((string) $validated['raw_text'], $mode);
         $httpStatus = $result['http_status'] ?? 200;
         unset($result['http_status']);

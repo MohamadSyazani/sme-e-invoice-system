@@ -217,6 +217,46 @@
         color: #64748B;
         margin-bottom: 0.25rem;
     }
+
+    .ai-example-chip {
+        background-color: rgba(255, 255, 255, 0.16);
+        color: #FFFFFF;
+        border: 1px solid rgba(255, 255, 255, 0.32);
+        border-radius: 999px;
+        font-size: 0.74rem;
+        font-weight: 600;
+        padding: 0.25rem 0.7rem;
+        cursor: pointer;
+        transition: background-color 0.15s ease;
+    }
+
+    .ai-example-chip:hover {
+        background-color: rgba(255, 255, 255, 0.28);
+        color: #FFFFFF;
+    }
+
+    .buyer-status-bar {
+        background-color: #F8FAFC;
+        border: 1px solid #E2E8F0;
+        border-radius: 14px;
+        padding: 0.65rem 0.85rem;
+    }
+
+    .member-result-card {
+        border: 1px solid #E2E8F0;
+        border-radius: 14px;
+        padding: 0.75rem 0.9rem;
+        background-color: #FFFFFF;
+        cursor: pointer;
+        transition: border-color 0.15s ease, background-color 0.15s ease;
+        text-align: left;
+        width: 100%;
+    }
+
+    .member-result-card:hover {
+        border-color: #2563EB;
+        background-color: #F8FAFC;
+    }
 </style>
 
 <div class="row g-4">
@@ -248,31 +288,31 @@
             </div>
         @endif
 
-        <!-- AI Contractor Order Parser & Project Estimator -->
+        <!-- Unified Smart AI Assistant -->
         <div class="ai-parser-card mb-3">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-                <label class="form-label fw-bold small text-white mb-0 d-flex align-items-center gap-2">
-                    <i class="bi bi-whatsapp text-info"></i>
-                    <span id="ai_mode_title">AI Contractor WhatsApp / Telegram Order Parser</span>
+                <label for="ai_order_input" class="form-label fw-bold small text-white mb-0 d-flex align-items-center gap-2">
+                    <i class="bi bi-stars text-info"></i>
+                    <span>Smart AI Assistant</span>
                 </label>
-                <div class="btn-group btn-group-sm" role="group" aria-label="AI Assistant Mode">
-                    <button type="button" id="ai_mode_direct" class="btn btn-light fw-semibold text-primary" onclick="setAiMode('direct')">
-                        Direct Order
-                    </button>
-                    <button type="button" id="ai_mode_estimator" class="btn btn-outline-light fw-semibold" onclick="setAiMode('estimator')">
-                        <i class="bi bi-tools me-1"></i>AI Project Estimator
-                    </button>
-                </div>
+                <small class="text-white text-opacity-75" style="font-size: 0.74rem;">
+                    Type a shopping list or describe a repair job — AI adds matching items automatically
+                </small>
             </div>
             <div class="d-flex gap-2">
-                <input type="text" id="ai_order_input" class="form-control ai-parser-input" placeholder="e.g. Boss hantar 10 beg simen YTL, 2 kotak paku pergi site...">
+                <input type="text" id="ai_order_input" class="form-control ai-parser-input" placeholder="e.g. 5 beg simen, 2 paip PVC  OR  baiki paip sinki bocor dan cat bilik">
                 <button class="btn btn-sky fw-bold flex-shrink-0 px-3" type="button" id="btn_parse_ai" onclick="parseContractorOrder()">
-                    <i class="bi bi-lightning-charge-fill me-1"></i> Parse to Cart
+                    <i class="bi bi-stars me-1"></i> Add with AI
                 </button>
             </div>
-            <div id="ai_estimator_summary" class="mt-2 p-2 rounded-3 bg-white bg-opacity-10 text-white small d-none">
-                <div class="fw-bold mb-1"><i class="bi bi-stars me-1"></i>Estimated Project Bundle Summary</div>
-                <div id="ai_estimator_summary_text"></div>
+            <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+                <small class="text-white text-opacity-75" style="font-size: 0.72rem;">Try an example:</small>
+                <button type="button" class="ai-example-chip" onclick="useAiExample('5 beg simen, 2 paip PVC')">
+                    <i class="bi bi-bag-plus me-1"></i>5 beg simen, 2 paip PVC
+                </button>
+                <button type="button" class="ai-example-chip" onclick="useAiExample('Baiki paip sinki bocor dan cat bilik')">
+                    <i class="bi bi-tools me-1"></i>Baiki paip sinki bocor dan cat bilik
+                </button>
             </div>
         </div>
 
@@ -362,11 +402,14 @@
                 <button class="btn btn-sm btn-light border text-secondary py-1 px-3" onclick="clearCart()">Clear</button>
             </div>
 
+            <!-- Plain-English Smart AI Status Card -->
+            <div id="ai_status_card" class="mx-3 mt-3 d-none"></div>
+
             <!-- Cart Items List -->
             <div class="flex-grow-1 p-3 px-4 overflow-auto" id="cart-items">
                 <div class="text-center text-muted mt-5 small">
                     <i class="bi bi-cart3 fs-2 d-block mb-2 text-secondary opacity-50"></i>
-                    Cart is empty. Click a product or paste a contractor message above.
+                    Cart is empty. Click a product or type what the customer needs in Smart AI Assistant.
                 </div>
             </div>
 
@@ -376,22 +419,45 @@
                     @csrf
                     <input type="hidden" name="cart_data" id="cart_data_input">
                     <input type="hidden" name="raw_ai_prompt" id="raw_ai_prompt_input">
+                    <input type="hidden" name="customer_id" id="customer_id_input" value="">
 
                     <div class="mb-2">
-                        <label class="form-label-pos">1. Customer / Contractor Account</label>
-                        <select name="customer_id" id="customer_select" class="form-select form-select-sm" onchange="updateCreditBanner()">
-                            <option value="" data-type="WALK_IN" data-limit="0" data-debt="0" data-points="0" data-walkin="1">Walk-in Customer (Cash Only)</option>
-                            @foreach($customers as $customer)
-                                <option value="{{ $customer->id }}"
-                                        data-type="{{ $customer->customer_type }}"
-                                        data-limit="{{ $customer->credit_limit }}"
-                                        data-debt="{{ $customer->current_debt }}"
-                                        data-points="{{ $customer->loyalty_points }}"
-                                        data-walkin="{{ $customer->isDefaultWalkIn() ? '1' : '0' }}">
-                                    [{{ $customer->customer_type }}] {{ $customer->name }} (Debt: RM {{ number_format((float) $customer->current_debt, 2) }} / Pts: {{ $customer->loyalty_points }})
-                                </option>
-                            @endforeach
-                        </select>
+                        <label class="form-label-pos">1. Buyer Mode</label>
+                        <div id="buyer_status_bar" class="buyer-status-bar">
+                            <!-- Default Anonymous Walk-In State -->
+                            <div id="buyer_walkin_state">
+                                <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap">
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span class="badge bg-light text-dark border fw-semibold">
+                                            <i class="bi bi-person-check me-1 text-primary"></i>Walk-In Sale (No ID Needed)
+                                        </span>
+                                    </div>
+                                    <button type="button" id="btn_open_member_modal" class="btn btn-sm btn-light border text-primary fw-semibold py-1 px-2" onclick="openMemberSearchModal()">
+                                        + Link Member / Contractor
+                                    </button>
+                                </div>
+                                <small class="text-muted d-block mt-1" style="font-size: 0.72rem;">
+                                    Need an e-Invoice? Walk-in buyers can scan the receipt QR later.
+                                </small>
+                            </div>
+
+                            <!-- Linked Member / Contractor State -->
+                            <div id="buyer_linked_state" class="d-none">
+                                <div class="d-flex justify-content-between align-items-start gap-2">
+                                    <div class="min-w-0">
+                                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                                            <span class="fw-bold small text-dark text-truncate" id="linked_buyer_name">-</span>
+                                            <span class="badge bg-primary-subtle text-primary fw-bold" id="linked_buyer_trade_code">CON-000</span>
+                                            <span class="badge" id="linked_buyer_tax_badge">Tax Ready</span>
+                                        </div>
+                                        <small class="text-muted d-block mt-1" id="linked_buyer_meta" style="font-size: 0.73rem;"></small>
+                                    </div>
+                                    <button type="button" id="btn_reset_walkin" class="btn btn-sm btn-light border text-secondary fw-semibold py-1 px-2 flex-shrink-0" onclick="resetBuyerToWalkIn()">
+                                        Reset to Walk-In
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
                         <div id="credit_banner" class="small mt-1 d-none p-2 rounded-3"></div>
                     </div>
 
@@ -409,9 +475,9 @@
                     <div class="row g-2 mb-2">
                         <div class="col-4">
                             <label class="form-label-pos">2. Payment Term</label>
-                            <select name="payment_status" id="payment_status_select" class="form-select form-select-sm" onchange="updateCreditBanner()">
+                            <select name="payment_status" id="payment_status_select" class="form-select form-select-sm" onchange="handlePaymentStatusChange()">
                                 <option value="PAID">PAID NOW</option>
-                                <option value="CREDIT_HUTANG">HUTANG (Credit)</option>
+                                <option value="CREDIT_HUTANG">Credit Term (Hutang)</option>
                             </select>
                         </div>
                         <div class="col-4">
@@ -475,7 +541,39 @@
     </div>
 </div>
 
-<!-- Soft FinTech Popup Modal for AI Parser Warnings & POS Guardrails -->
+<!-- Find Contractor / Member Modal -->
+<div class="modal fade" id="memberSearchModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content border-0 shadow" style="border-radius: 22px;">
+            <div class="modal-header border-0 pb-2">
+                <div>
+                    <h6 class="modal-title fw-bold mb-0">Find Contractor / Member</h6>
+                    <small class="text-muted">Search by company name, phone number (or last 4 digits), or Trade Code (e.g. CON-001)</small>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body pt-2">
+                <div id="member_hutang_hint" class="alert alert-warning border-0 rounded-3 py-2 px-3 small fw-semibold d-none mb-3">
+                    <i class="bi bi-info-circle-fill me-1"></i> Credit Term (Hutang) requires linking a registered Contractor account.
+                </div>
+
+                <div class="input-group mb-3">
+                    <span class="input-group-text bg-light border-end-0"><i class="bi bi-search text-muted"></i></span>
+                    <input type="text"
+                           id="member_search_input"
+                           class="form-control border-start-0"
+                           placeholder="Type name, phone / last 4 digits, or Trade Code (CON-001)..."
+                           oninput="renderMemberSearchResults()"
+                           onkeydown="handleMemberSearchKeydown(event)">
+                </div>
+
+                <div id="member_search_results" class="d-flex flex-column gap-2" style="max-height: 320px; overflow-y: auto;"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Soft FinTech Popup Modal for POS Guardrails -->
 <div class="modal fade" id="posFeedbackModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered" style="max-width: 430px;">
         <div class="modal-content border-0 shadow" style="border-radius: 22px;">
@@ -502,45 +600,315 @@
 
 <script>
     const catalog = @json($products->keyBy('id'));
+    const customerDirectory = @json($posCustomerDirectory);
     let cart = [];
     let currentPosFilter = 'ALL';
-    let currentAiMode = 'direct';
+    let linkedCustomer = null;
 
-    function setAiMode(mode) {
-        currentAiMode = mode === 'estimator' ? 'estimator' : 'direct';
+    function useAiExample(text) {
+        const input = document.getElementById('ai_order_input');
+        if (!input) return;
+        input.value = text;
+        input.focus();
+    }
 
-        const directBtn = document.getElementById('ai_mode_direct');
-        const estBtn = document.getElementById('ai_mode_estimator');
-        const titleEl = document.getElementById('ai_mode_title');
-        const inputEl = document.getElementById('ai_order_input');
-        const parseBtn = document.getElementById('btn_parse_ai');
-        const summaryBox = document.getElementById('ai_estimator_summary');
+    function setAiButtonState(isLoading) {
+        const btn = document.getElementById('btn_parse_ai');
+        if (!btn) return;
+        btn.disabled = isLoading;
+        btn.replaceChildren();
 
-        if (currentAiMode === 'estimator') {
-            directBtn.className = 'btn btn-outline-light fw-semibold';
-            estBtn.className = 'btn btn-light fw-semibold text-primary';
-            titleEl.textContent = 'AI Project Estimator (Renovation & Repair Bundle)';
-            inputEl.placeholder = 'e.g. Customer wants to fix a leaking PVC pipe under sink or repaint a 20ft wall...';
-            parseBtn.innerHTML = '<i class="bi bi-stars me-1"></i> Estimate Bundle';
+        if (isLoading) {
+            const spinner = document.createElement('span');
+            spinner.className = 'spinner-border spinner-border-sm me-1';
+            btn.appendChild(spinner);
+            btn.appendChild(document.createTextNode(' Thinking...'));
         } else {
-            directBtn.className = 'btn btn-light fw-semibold text-primary';
-            estBtn.className = 'btn btn-outline-light fw-semibold';
-            titleEl.textContent = 'AI Contractor WhatsApp / Telegram Order Parser';
-            inputEl.placeholder = 'e.g. Boss hantar 10 beg simen YTL, 2 kotak paku pergi site...';
-            parseBtn.innerHTML = '<i class="bi bi-lightning-charge-fill me-1"></i> Parse to Cart';
-            if (summaryBox) {
-                summaryBox.classList.add('d-none');
-            }
+            const icon = document.createElement('i');
+            icon.className = 'bi bi-stars me-1';
+            btn.appendChild(icon);
+            btn.appendChild(document.createTextNode(' Add with AI'));
         }
     }
 
-    function escapeHtml(value) {
-        return String(value)
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;')
-            .replace(/'/g, '&#39;');
+    function clearAiStatusCard() {
+        const card = document.getElementById('ai_status_card');
+        if (!card) return;
+        card.replaceChildren();
+        card.classList.add('d-none');
+    }
+
+    function renderAiStatusCard(options) {
+        const card = document.getElementById('ai_status_card');
+        if (!card) return;
+        card.replaceChildren();
+
+        const wrapper = document.createElement('div');
+        wrapper.className = 'rounded-4 border p-3 bg-light';
+
+        const topHeader = document.createElement('div');
+        topHeader.className = 'd-flex justify-content-between align-items-center mb-2';
+        const titleLabel = document.createElement('span');
+        titleLabel.className = 'small fw-bold text-dark';
+        titleLabel.textContent = 'Smart AI Assistant Result';
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'btn-close btn-sm';
+        closeBtn.title = 'Dismiss AI notice';
+        closeBtn.addEventListener('click', clearAiStatusCard);
+        topHeader.appendChild(titleLabel);
+        topHeader.appendChild(closeBtn);
+        wrapper.appendChild(topHeader);
+
+        if (options.errorMessage) {
+            const errBox = document.createElement('div');
+            errBox.className = 'p-2 rounded-3 bg-danger bg-opacity-10 text-danger small fw-semibold';
+            errBox.textContent = options.errorMessage;
+            wrapper.appendChild(errBox);
+            card.appendChild(wrapper);
+            card.classList.remove('d-none');
+            return;
+        }
+
+        const addedCount = options.addedCount || 0;
+        const unavailableItems = Array.isArray(options.unavailableItems) ? options.unavailableItems : [];
+        const stockAdjustments = Array.isArray(options.stockAdjustments) ? options.stockAdjustments : [];
+
+        if (addedCount > 0) {
+            const greenBox = document.createElement('div');
+            greenBox.className = 'p-2 px-3 rounded-3 bg-success bg-opacity-10 border border-success-subtle mb-2';
+
+            const greenTitle = document.createElement('div');
+            greenTitle.className = 'small fw-bold text-success';
+            greenTitle.textContent = `Added to cart (${addedCount} ${addedCount === 1 ? 'item' : 'items'})`;
+            greenBox.appendChild(greenTitle);
+
+            if (options.detectedIntent === 'estimator' && options.projectSummary) {
+                const summaryEl = document.createElement('div');
+                summaryEl.className = 'small text-dark mt-1';
+                summaryEl.textContent = options.projectSummary;
+                greenBox.appendChild(summaryEl);
+            }
+
+            stockAdjustments.forEach(note => {
+                const noteEl = document.createElement('div');
+                noteEl.className = 'text-muted mt-1';
+                noteEl.style.fontSize = '0.74rem';
+                noteEl.textContent = note;
+                greenBox.appendChild(noteEl);
+            });
+
+            wrapper.appendChild(greenBox);
+        } else if (unavailableItems.length === 0) {
+            const emptyBox = document.createElement('div');
+            emptyBox.className = 'p-2 px-3 rounded-3 bg-warning bg-opacity-10 border border-warning-subtle small text-dark';
+            emptyBox.textContent = 'No matching store items were found for that request. Try typing an item name or search the catalog below.';
+            wrapper.appendChild(emptyBox);
+        }
+
+        if (unavailableItems.length > 0) {
+            const amberBox = document.createElement('div');
+            amberBox.className = 'p-2 px-3 rounded-3 bg-warning bg-opacity-15 border border-warning-subtle';
+
+            const amberHeading = document.createElement('div');
+            amberHeading.className = 'small fw-bold text-dark mb-2';
+            amberHeading.textContent = `Not sold in this store / currently out of stock (${unavailableItems.length} ${unavailableItems.length === 1 ? 'item' : 'items'}):`;
+            amberBox.appendChild(amberHeading);
+
+            const pillsWrap = document.createElement('div');
+            pillsWrap.className = 'd-flex flex-wrap gap-1 mb-2';
+            unavailableItems.forEach(itemName => {
+                const pill = document.createElement('span');
+                pill.className = 'badge rounded-pill bg-white text-dark border fw-semibold';
+                pill.textContent = String(itemName);
+                pillsWrap.appendChild(pill);
+            });
+            amberBox.appendChild(pillsWrap);
+
+            const guidance = document.createElement('div');
+            guidance.className = 'text-muted';
+            guidance.style.fontSize = '0.75rem';
+            guidance.textContent = 'These items were not added because they are not in the catalog or have 0 stock. Check spelling, search the catalog manually, or ask the Owner to add them.';
+            amberBox.appendChild(guidance);
+
+            wrapper.appendChild(amberBox);
+        }
+
+        card.appendChild(wrapper);
+        card.classList.remove('d-none');
+    }
+
+    function openMemberSearchModal(fromHutang = false) {
+        const hintEl = document.getElementById('member_hutang_hint');
+        if (hintEl) {
+            hintEl.classList.toggle('d-none', !fromHutang);
+        }
+        const searchInput = document.getElementById('member_search_input');
+        if (searchInput) {
+            searchInput.value = '';
+        }
+        renderMemberSearchResults();
+        const modalEl = document.getElementById('memberSearchModal');
+        const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
+        modal.show();
+        setTimeout(() => searchInput?.focus(), 180);
+    }
+
+    function filterCustomerDirectory(query) {
+        const q = (query || '').trim().toLowerCase();
+        const digitsQuery = q.replace(/\D+/g, '');
+
+        return customerDirectory.filter(cust => {
+            if (!q) return true;
+            const nameMatch = (cust.name || '').toLowerCase().includes(q);
+            const phoneRaw = (cust.phone || '').toLowerCase();
+            const phoneDigits = phoneRaw.replace(/\D+/g, '');
+            const phoneMatch = phoneRaw.includes(q) || (digitsQuery.length > 0 && phoneDigits.includes(digitsQuery));
+            const codeMatch = (cust.trade_code || '').toLowerCase().includes(q);
+            return nameMatch || phoneMatch || codeMatch;
+        });
+    }
+
+    function renderMemberSearchResults() {
+        const container = document.getElementById('member_search_results');
+        const input = document.getElementById('member_search_input');
+        if (!container) return;
+
+        const matches = filterCustomerDirectory(input ? input.value : '');
+        container.replaceChildren();
+
+        if (matches.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'text-center text-muted py-4 small';
+            empty.textContent = 'No registered member or contractor matched your search.';
+            container.appendChild(empty);
+            return;
+        }
+
+        matches.forEach(cust => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'member-result-card';
+            btn.addEventListener('click', () => selectLinkedCustomer(cust.id));
+
+            const topRow = document.createElement('div');
+            topRow.className = 'd-flex justify-content-between align-items-center gap-2 flex-wrap mb-1';
+
+            const leftTitle = document.createElement('div');
+            leftTitle.className = 'd-flex align-items-center gap-2 flex-wrap';
+
+            const nameSpan = document.createElement('span');
+            nameSpan.className = 'fw-bold text-dark small';
+            nameSpan.textContent = cust.name;
+
+            const codeBadge = document.createElement('span');
+            codeBadge.className = 'badge bg-primary-subtle text-primary fw-bold';
+            codeBadge.textContent = cust.trade_code || '-';
+
+            const taxBadge = document.createElement('span');
+            taxBadge.className = cust.is_tax_ready
+                ? 'badge bg-success-subtle text-success'
+                : 'badge bg-secondary-subtle text-secondary';
+            taxBadge.textContent = cust.is_tax_ready ? 'Tax Ready' : 'Tax Incomplete';
+
+            leftTitle.appendChild(nameSpan);
+            leftTitle.appendChild(codeBadge);
+            leftTitle.appendChild(taxBadge);
+
+            const tierBadge = document.createElement('span');
+            tierBadge.className = 'badge bg-light text-secondary border';
+            tierBadge.textContent = cust.customer_type;
+
+            topRow.appendChild(leftTitle);
+            topRow.appendChild(tierBadge);
+            btn.appendChild(topRow);
+
+            const metaRow = document.createElement('div');
+            metaRow.className = 'd-flex flex-wrap gap-3 text-muted';
+            metaRow.style.fontSize = '0.75rem';
+
+            const phoneText = document.createElement('span');
+            phoneText.textContent = `Tel: ${cust.phone}`;
+            metaRow.appendChild(phoneText);
+
+            if (cust.customer_type === 'CONTRACTOR') {
+                const creditText = document.createElement('span');
+                creditText.textContent = `Available Credit: RM ${Number(cust.available_credit).toFixed(2)}`;
+                metaRow.appendChild(creditText);
+            }
+
+            const ptsText = document.createElement('span');
+            ptsText.textContent = `Points: ${cust.loyalty_points} pts`;
+            metaRow.appendChild(ptsText);
+
+            btn.appendChild(metaRow);
+            container.appendChild(btn);
+        });
+    }
+
+    function handleMemberSearchKeydown(event) {
+        if (event.key !== 'Enter') return;
+        event.preventDefault();
+        const input = document.getElementById('member_search_input');
+        const q = (input?.value || '').trim().toLowerCase();
+        const matches = filterCustomerDirectory(q);
+        const exactTradeMatch = matches.find(c => (c.trade_code || '').toLowerCase() === q);
+        if (exactTradeMatch) {
+            selectLinkedCustomer(exactTradeMatch.id);
+        } else if (matches.length === 1) {
+            selectLinkedCustomer(matches[0].id);
+        }
+    }
+
+    function selectLinkedCustomer(customerId) {
+        const cust = customerDirectory.find(c => Number(c.id) === Number(customerId));
+        if (!cust) return;
+
+        linkedCustomer = cust;
+        document.getElementById('customer_id_input').value = String(cust.id);
+        document.getElementById('buyer_walkin_state').classList.add('d-none');
+        document.getElementById('buyer_linked_state').classList.remove('d-none');
+
+        document.getElementById('linked_buyer_name').textContent = cust.name;
+        document.getElementById('linked_buyer_trade_code').textContent = cust.trade_code || '-';
+
+        const taxBadge = document.getElementById('linked_buyer_tax_badge');
+        taxBadge.className = cust.is_tax_ready
+            ? 'badge bg-success-subtle text-success'
+            : 'badge bg-secondary-subtle text-secondary';
+        taxBadge.textContent = cust.is_tax_ready ? 'Tax Ready' : 'Tax Incomplete';
+
+        const metaEl = document.getElementById('linked_buyer_meta');
+        if (cust.customer_type === 'CONTRACTOR') {
+            metaEl.textContent = `Hutang: RM ${Number(cust.current_debt).toFixed(2)} / RM ${Number(cust.credit_limit).toFixed(2)} limit • ${cust.loyalty_points} pts`;
+        } else {
+            metaEl.textContent = `Member • ${cust.loyalty_points} pts`;
+        }
+
+        const modalEl = document.getElementById('memberSearchModal');
+        bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+        updateCartUI();
+    }
+
+    function resetBuyerToWalkIn() {
+        linkedCustomer = null;
+        document.getElementById('customer_id_input').value = '';
+        document.getElementById('buyer_walkin_state').classList.remove('d-none');
+        document.getElementById('buyer_linked_state').classList.add('d-none');
+
+        const paymentSelect = document.getElementById('payment_status_select');
+        if (paymentSelect && paymentSelect.value === 'CREDIT_HUTANG') {
+            paymentSelect.value = 'PAID';
+        }
+        updateCartUI();
+    }
+
+    function handlePaymentStatusChange() {
+        const paymentStatus = document.getElementById('payment_status_select').value;
+        if (paymentStatus === 'CREDIT_HUTANG' && !linkedCustomer) {
+            openMemberSearchModal(true);
+        }
+        updateCreditBanner();
     }
 
     function showPosPopup(type, title, subtitle, entries) {
@@ -922,10 +1290,8 @@
             }
         });
 
-        const select = document.getElementById('customer_select');
-        const opt = select.options[select.selectedIndex];
-        const availablePts = opt ? (parseInt(opt.dataset.points || '0', 10) || 0) : 0;
-        const isWalkIn = !opt || !opt.value || opt.dataset.walkin === '1';
+        const availablePts = linkedCustomer ? (parseInt(linkedCustomer.loyalty_points || '0', 10) || 0) : 0;
+        const isWalkIn = !linkedCustomer;
 
         const redeemInput = document.getElementById('redeem_points_input');
         let requestedPts = redeemInput && !isWalkIn ? (parseInt(redeemInput.value || '0', 10) || 0) : 0;
@@ -941,70 +1307,139 @@
     }
 
     function updateCartUI() {
-        let container = document.getElementById('cart-items');
-        let totalDisplay = document.getElementById('cart-total');
+        const container = document.getElementById('cart-items');
+        const totalDisplay = document.getElementById('cart-total');
 
-        container.innerHTML = '';
+        container.replaceChildren();
 
         if (cart.length === 0) {
-            container.innerHTML = `
-                <div class="text-center text-muted mt-5 small">
-                    <i class="bi bi-cart3 fs-2 d-block mb-2 text-secondary opacity-50"></i>
-                    Cart is empty. Click a product or paste a contractor message above.
-                </div>`;
+            const emptyWrap = document.createElement('div');
+            emptyWrap.className = 'text-center text-muted mt-5 small';
+
+            const emptyIcon = document.createElement('i');
+            emptyIcon.className = 'bi bi-cart3 fs-2 d-block mb-2 text-secondary opacity-50';
+            emptyWrap.appendChild(emptyIcon);
+            emptyWrap.appendChild(document.createTextNode('Cart is empty. Click a product or type what the customer needs in Smart AI Assistant.'));
+            container.appendChild(emptyWrap);
         }
 
         cart.forEach((item, index) => {
-            let subtotal = item.price * item.qty;
-            const safeName = escapeHtml(item.name);
-            const safeUnit = escapeHtml(item.unit_label);
+            const subtotal = item.price * item.qty;
 
-            let bulkButton = item.has_bulk
-                ? `<button type="button" class="unit-switch-btn ms-1" onclick="toggleSaleMode(${index})" title="Switch Base/Bulk Unit">⇄ ${safeUnit}</button>`
-                : `<span class="badge bg-light text-secondary border ms-1" style="font-size: 0.68rem;">${safeUnit}</span>`;
+            const row = document.createElement('div');
+            row.className = 'cart-row';
 
-            container.innerHTML += `
-                <div class="cart-row">
-                    <div class="d-flex justify-content-between align-items-center mb-2">
-                        <div class="fw-bold text-truncate small" style="max-width: 72%;">${safeName} ${bulkButton}</div>
-                        <div class="fw-bold text-primary small">RM ${subtotal.toFixed(2)}</div>
-                    </div>
-                    <div class="row g-2 align-items-center">
-                        <div class="col-4">
-                            <div class="d-flex align-items-center gap-1">
-                                <small class="text-muted" style="font-size: 0.72rem;">Qty</small>
-                                <input type="number" class="form-control cart-mini-input" min="1" value="${item.qty}" onchange="updateItemQty(${index}, this.value)">
-                            </div>
-                        </div>
-                        <div class="col-6">
-                            <div class="d-flex align-items-center gap-1">
-                                <small class="text-muted" style="font-size: 0.72rem;" title="Floor: RM ${item.min_safe_price.toFixed(2)}">RM</small>
-                                <input type="number" step="0.01" class="form-control cart-mini-input" value="${item.price.toFixed(2)}" onchange="updateNegotiatedPrice(${index}, this.value)">
-                            </div>
-                        </div>
-                        <div class="col-2 text-end">
-                            <button type="button" class="btn btn-sm btn-light border text-danger py-0 px-2" onclick="removeFromCart(${index})">
-                                <i class="bi bi-x-lg" style="font-size: 0.72rem;"></i>
-                            </button>
-                        </div>
-                    </div>
-                    <small class="text-muted d-block mt-1" style="font-size: 0.7rem;">Floor Lock: RM ${item.min_safe_price.toFixed(2)} / ${safeUnit}</small>
-                </div>
-            `;
+            const topLine = document.createElement('div');
+            topLine.className = 'd-flex justify-content-between align-items-center mb-2';
+
+            const titleDiv = document.createElement('div');
+            titleDiv.className = 'fw-bold text-truncate small';
+            titleDiv.style.maxWidth = '72%';
+            titleDiv.appendChild(document.createTextNode(item.name + ' '));
+
+            if (item.has_bulk) {
+                const switchBtn = document.createElement('button');
+                switchBtn.type = 'button';
+                switchBtn.className = 'unit-switch-btn ms-1';
+                switchBtn.title = 'Switch Base/Bulk Unit';
+                switchBtn.textContent = `⇄ ${item.unit_label}`;
+                switchBtn.addEventListener('click', () => toggleSaleMode(index));
+                titleDiv.appendChild(switchBtn);
+            } else {
+                const unitBadge = document.createElement('span');
+                unitBadge.className = 'badge bg-light text-secondary border ms-1';
+                unitBadge.style.fontSize = '0.68rem';
+                unitBadge.textContent = item.unit_label;
+                titleDiv.appendChild(unitBadge);
+            }
+
+            const priceDiv = document.createElement('div');
+            priceDiv.className = 'fw-bold text-primary small';
+            priceDiv.textContent = `RM ${subtotal.toFixed(2)}`;
+
+            topLine.appendChild(titleDiv);
+            topLine.appendChild(priceDiv);
+            row.appendChild(topLine);
+
+            const controlsRow = document.createElement('div');
+            controlsRow.className = 'row g-2 align-items-center';
+
+            const qtyCol = document.createElement('div');
+            qtyCol.className = 'col-4';
+            const qtyFlex = document.createElement('div');
+            qtyFlex.className = 'd-flex align-items-center gap-1';
+            const qtyLabel = document.createElement('small');
+            qtyLabel.className = 'text-muted';
+            qtyLabel.style.fontSize = '0.72rem';
+            qtyLabel.textContent = 'Qty';
+            const qtyInput = document.createElement('input');
+            qtyInput.type = 'number';
+            qtyInput.className = 'form-control cart-mini-input';
+            qtyInput.min = '1';
+            qtyInput.value = String(item.qty);
+            qtyInput.addEventListener('change', (e) => updateItemQty(index, e.target.value));
+            qtyFlex.appendChild(qtyLabel);
+            qtyFlex.appendChild(qtyInput);
+            qtyCol.appendChild(qtyFlex);
+
+            const priceCol = document.createElement('div');
+            priceCol.className = 'col-6';
+            const priceFlex = document.createElement('div');
+            priceFlex.className = 'd-flex align-items-center gap-1';
+            const rmLabel = document.createElement('small');
+            rmLabel.className = 'text-muted';
+            rmLabel.style.fontSize = '0.72rem';
+            rmLabel.title = `Floor: RM ${item.min_safe_price.toFixed(2)}`;
+            rmLabel.textContent = 'RM';
+            const priceInput = document.createElement('input');
+            priceInput.type = 'number';
+            priceInput.step = '0.01';
+            priceInput.className = 'form-control cart-mini-input';
+            priceInput.value = item.price.toFixed(2);
+            priceInput.addEventListener('change', (e) => updateNegotiatedPrice(index, e.target.value));
+            priceFlex.appendChild(rmLabel);
+            priceFlex.appendChild(priceInput);
+            priceCol.appendChild(priceFlex);
+
+            const removeCol = document.createElement('div');
+            removeCol.className = 'col-2 text-end';
+            const removeBtn = document.createElement('button');
+            removeBtn.type = 'button';
+            removeBtn.className = 'btn btn-sm btn-light border text-danger py-0 px-2';
+            removeBtn.title = 'Remove item';
+            removeBtn.addEventListener('click', () => removeFromCart(index));
+            const removeIcon = document.createElement('i');
+            removeIcon.className = 'bi bi-x-lg';
+            removeIcon.style.fontSize = '0.72rem';
+            removeBtn.appendChild(removeIcon);
+            removeCol.appendChild(removeBtn);
+
+            controlsRow.appendChild(qtyCol);
+            controlsRow.appendChild(priceCol);
+            controlsRow.appendChild(removeCol);
+            row.appendChild(controlsRow);
+
+            const floorSmall = document.createElement('small');
+            floorSmall.className = 'text-muted d-block mt-1';
+            floorSmall.style.fontSize = '0.7rem';
+            floorSmall.textContent = `Floor Lock: RM ${item.min_safe_price.toFixed(2)} / ${item.unit_label}`;
+            row.appendChild(floorSmall);
+
+            container.appendChild(row);
         });
 
         const totals = computePosTotals();
-        document.getElementById('cart-subtotal').innerText = 'RM ' + totals.subtotal.toFixed(2);
+        document.getElementById('cart-subtotal').textContent = 'RM ' + totals.subtotal.toFixed(2);
 
         const discountRow = document.getElementById('cart-discount-row');
-        document.getElementById('cart-discount').innerText = '-RM ' + totals.discount.toFixed(2);
+        document.getElementById('cart-discount').textContent = '-RM ' + totals.discount.toFixed(2);
         discountRow.classList.toggle('d-none', totals.discount <= 0);
 
         const taxRow = document.getElementById('cart-tax-row');
-        document.getElementById('cart-tax').innerText = '+RM ' + totals.taxTotal.toFixed(2);
+        document.getElementById('cart-tax').textContent = '+RM ' + totals.taxTotal.toFixed(2);
         taxRow.classList.toggle('d-none', totals.taxTotal <= 0);
 
-        totalDisplay.innerText = 'RM ' + totals.grandTotal.toFixed(2);
+        totalDisplay.textContent = 'RM ' + totals.grandTotal.toFixed(2);
         document.getElementById('cart_data_input').value = JSON.stringify(cart);
         updateCreditBanner(totals.grandTotal);
     }
@@ -1014,8 +1449,6 @@
             currentTotal = computePosTotals().grandTotal;
         }
 
-        const select = document.getElementById('customer_select');
-        const opt = select.options[select.selectedIndex];
         const paymentStatus = document.getElementById('payment_status_select').value;
         const banner = document.getElementById('credit_banner');
         const checkoutBtn = document.getElementById('btn_checkout');
@@ -1023,13 +1456,13 @@
         const redeemInput = document.getElementById('redeem_points_input');
         const pointsLabel = document.getElementById('available_points_label');
 
-        const isWalkIn = !opt.value || opt.dataset.walkin === '1';
-        const pts = parseInt(opt.dataset.points || '0', 10) || 0;
+        const isWalkIn = !linkedCustomer;
+        const pts = linkedCustomer ? (parseInt(linkedCustomer.loyalty_points || '0', 10) || 0) : 0;
 
         if (loyaltyBox) {
             if (!isWalkIn) {
                 loyaltyBox.classList.remove('d-none');
-                pointsLabel.innerText = `${pts} pts (Max RM ${(Math.floor(pts / 100) * 10).toFixed(2)})`;
+                pointsLabel.textContent = `${pts} pts (Max RM ${(Math.floor(pts / 100) * 10).toFixed(2)})`;
                 redeemInput.max = pts;
             } else {
                 loyaltyBox.classList.add('d-none');
@@ -1037,33 +1470,37 @@
             }
         }
 
-        if (!opt.value) {
+        if (isWalkIn) {
             banner.className = 'small mt-1 d-none';
             checkoutBtn.disabled = (paymentStatus === 'CREDIT_HUTANG');
             if (paymentStatus === 'CREDIT_HUTANG') {
                 banner.className = 'small mt-2 p-2 rounded-3 bg-danger bg-opacity-10 text-danger fw-bold';
-                banner.innerText = 'BLOCKED: Walk-in customers cannot take Hutang (Credit). Select a registered Contractor.';
+                banner.textContent = 'BLOCKED: Walk-in buyers cannot take Credit Term (Hutang). Link a registered Contractor.';
             }
             return;
         }
 
-        const limit = parseFloat(opt.dataset.limit || 0);
-        const debt = parseFloat(opt.dataset.debt || 0);
+        const limit = Number(linkedCustomer.credit_limit || 0);
+        const debt = Number(linkedCustomer.current_debt || 0);
         const available = limit - debt;
 
         if (paymentStatus === 'CREDIT_HUTANG') {
-            if (currentTotal > available) {
+            if (linkedCustomer.customer_type !== 'CONTRACTOR') {
                 banner.className = 'small mt-2 p-2 rounded-3 bg-danger bg-opacity-10 text-danger fw-bold';
-                banner.innerText = `HUTANG LIMIT EXCEEDED! Remaining Credit: RM ${available.toFixed(2)} | Order: RM ${currentTotal.toFixed(2)}`;
+                banner.textContent = 'BLOCKED: Credit Term (Hutang) is only available for Contractor accounts.';
+                checkoutBtn.disabled = true;
+            } else if (currentTotal > available) {
+                banner.className = 'small mt-2 p-2 rounded-3 bg-danger bg-opacity-10 text-danger fw-bold';
+                banner.textContent = `HUTANG LIMIT EXCEEDED! Remaining Credit: RM ${available.toFixed(2)} | Order: RM ${currentTotal.toFixed(2)}`;
                 checkoutBtn.disabled = true;
             } else {
                 banner.className = 'small mt-2 p-2 rounded-3 bg-warning bg-opacity-15 text-dark fw-semibold';
-                banner.innerText = `Hutang Approved. Available Credit After Order: RM ${(available - currentTotal).toFixed(2)}`;
+                banner.textContent = `Hutang Approved. Available Credit After Order: RM ${(available - currentTotal).toFixed(2)}`;
                 checkoutBtn.disabled = false;
             }
         } else {
             banner.className = 'small mt-2 p-2 rounded-3 bg-info bg-opacity-10 text-primary fw-medium';
-            banner.innerText = `Current Debt: RM ${debt.toFixed(2)} / Limit: RM ${limit.toFixed(2)}`;
+            banner.textContent = `Current Debt: RM ${debt.toFixed(2)} / Limit: RM ${limit.toFixed(2)}`;
             checkoutBtn.disabled = false;
         }
     }
@@ -1082,21 +1519,19 @@
 
     async function parseContractorOrder() {
         const input = document.getElementById('ai_order_input');
-        const btn = document.getElementById('btn_parse_ai');
         const text = input.value.trim();
 
         if (!text) {
             showPosPopup(
                 'warning',
-                'Empty Order Message',
-                'Nothing to parse yet:',
-                ['Please paste a contractor WhatsApp or Telegram message into the box first.']
+                'Empty Request',
+                'Nothing to check yet:',
+                ['Please type an item list or repair job in Smart AI Assistant first.']
             );
             return;
         }
 
-        btn.disabled = true;
-        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Parsing...';
+        setAiButtonState(true);
 
         try {
             const res = await fetch("{{ route('pos.parse.ai') }}", {
@@ -1105,129 +1540,72 @@
                     'Content-Type': 'application/json',
                     'X-CSRF-TOKEN': '{{ csrf_token() }}'
                 },
-                body: JSON.stringify({ raw_text: text, mode: currentAiMode })
+                body: JSON.stringify({ raw_text: text, mode: 'auto' })
             });
 
             const data = await res.json();
-            const summaryBox = document.getElementById('ai_estimator_summary');
-            const summaryText = document.getElementById('ai_estimator_summary_text');
 
             if (data.status === 'success' && Array.isArray(data.items)) {
-                if (summaryBox && summaryText) {
-                    if (currentAiMode === 'estimator' && data.project_summary) {
-                        summaryText.textContent = data.project_summary;
-                        summaryBox.classList.remove('d-none');
+                let addedCount = 0;
+                const stockAdjustments = [];
+                const unavailableItems = Array.isArray(data.unmatched)
+                    ? data.unmatched.map(u => String(u)).filter(s => s.trim() !== '')
+                    : [];
+
+                data.items.forEach(parsed => {
+                    const p = catalog[parsed.product_id];
+                    if (!p) return;
+
+                    const saleMode = (parsed.sale_mode === 'BULK' && isValidBulkProduct(p)) ? 'BULK' : 'BASE';
+                    const unitLabel = saleMode === 'BULK' ? p.bulk_unit_type : p.unit_type;
+                    const conversionRate = getConversionRate(p, saleMode);
+                    const existingIndex = cart.findIndex(item => item.id === p.id && item.sale_mode === saleMode);
+                    const existingQty = existingIndex !== -1 ? cart[existingIndex].qty : 0;
+                    const remainingBase = getRemainingBaseStock(p, existingIndex);
+                    const maxTotalQty = getMaxAvailableQty(p, saleMode, existingIndex);
+                    const maxAddable = Math.max(0, maxTotalQty - existingQty);
+
+                    const requestedQty = Math.max(1, parseInt(parsed.qty, 10) || 1);
+                    let finalQty = requestedQty;
+
+                    if (requestedQty > maxAddable) {
+                        finalQty = maxAddable;
+                        if (maxAddable > 0) {
+                            stockAdjustments.push(`${p.name} adjusted to ${maxAddable} ${unitLabel} (${maxAddable * conversionRate} of ${remainingBase} ${p.unit_type} in stock).`);
+                        }
+                    }
+
+                    if (finalQty > 0) {
+                        addToCart(parseInt(parsed.product_id, 10), finalQty, saleMode, true);
+                        addedCount++;
                     } else {
-                        summaryBox.classList.add('d-none');
+                        unavailableItems.push(`${p.name} (out of stock)`);
                     }
-                }
+                });
 
-                if (data.items.length === 0 && (!data.unmatched || data.unmatched.length === 0)) {
-                    showPosPopup(
-                        'warning',
-                        'No Matching Items Found',
-                        'The AI parser could not match any items in that message:',
-                        ['No hardware items matched your active inventory catalog.']
-                    );
-                } else {
-                    let warnings = [];
-                    let addedCount = 0;
+                renderAiStatusCard({
+                    addedCount,
+                    detectedIntent: data.detected_intent || data.mode || 'direct',
+                    projectSummary: data.project_summary || '',
+                    stockAdjustments,
+                    unavailableItems
+                });
 
-                    data.items.forEach(parsed => {
-                        const p = catalog[parsed.product_id];
-                        if (!p) return;
-
-                        const saleMode = (parsed.sale_mode === 'BULK' && isValidBulkProduct(p)) ? 'BULK' : 'BASE';
-                        const unitLabel = saleMode === 'BULK' ? p.bulk_unit_type : p.unit_type;
-                        const conversionRate = getConversionRate(p, saleMode);
-                        const existingIndex = cart.findIndex(item => item.id === p.id && item.sale_mode === saleMode);
-                        const existingQty = existingIndex !== -1 ? cart[existingIndex].qty : 0;
-                        const remainingBase = getRemainingBaseStock(p, existingIndex);
-                        const maxTotalQty = getMaxAvailableQty(p, saleMode, existingIndex);
-                        const maxAddable = Math.max(0, maxTotalQty - existingQty);
-
-                        let requestedQty = Math.max(1, parseInt(parsed.qty, 10) || 1);
-                        let finalQty = requestedQty;
-
-                        if (requestedQty > maxAddable) {
-                            finalQty = maxAddable;
-                            if (maxAddable > 0) {
-                                warnings.push({
-                                    badge: 'Stock Cap',
-                                    badgeClass: 'pill-capped',
-                                    segments: [
-                                        { text: p.name, bold: true },
-                                        { text: ' capped at ' },
-                                        { text: `${maxAddable} ${unitLabel}`, bold: true },
-                                        { text: ` (${maxAddable * conversionRate} of ${remainingBase} ${p.unit_type} available; requested ${requestedQty} ${unitLabel})` }
-                                    ]
-                                });
-                            }
-                        }
-
-                        if (finalQty > 0) {
-                            addToCart(parseInt(parsed.product_id, 10), finalQty, saleMode, true);
-                            addedCount++;
-                        } else {
-                            warnings.push({
-                                badge: 'Out of Stock',
-                                badgeClass: 'pill-unmatched',
-                                segments: [
-                                    { text: 'Skipped ' },
-                                    { text: p.name, bold: true },
-                                    { text: ` (${remainingBase} ${p.unit_type} remaining; needs ${conversionRate} ${p.unit_type} per ${unitLabel})` }
-                                ]
-                            });
-                        }
-                    });
-
-                    if (data.unmatched && data.unmatched.length > 0) {
-                        const unmatchedSegments = [{ text: 'Unmatched items: ' }];
-                        data.unmatched.forEach((u, idx) => {
-                            if (idx > 0) {
-                                unmatchedSegments.push({ text: ', ' });
-                            }
-                            unmatchedSegments.push({ text: String(u), bold: true });
-                        });
-                        warnings.push({
-                            badge: 'Not in Inventory',
-                            badgeClass: 'pill-unmatched',
-                            segments: unmatchedSegments
-                        });
-                    }
-
-                    if (warnings.length > 0) {
-                        showPosPopup(
-                            'warning',
-                            'AI Parser Warnings',
-                            `${addedCount} available item${addedCount === 1 ? ' was' : 's were'} added to cart with the following notices:`,
-                            warnings
-                        );
-                    }
-
+                if (addedCount > 0) {
                     document.getElementById('raw_ai_prompt_input').value = text;
                 }
             } else {
-                showPosPopup(
-                    'error',
-                    'AI Parser Error',
-                    'Could not process the contractor message:',
-                    [data.message || 'Failed to parse contractor order.']
-                );
+                renderAiStatusCard({
+                    errorMessage: data.message || 'Smart AI Assistant could not process that message right now.'
+                });
             }
         } catch (err) {
-            showPosPopup(
-                'error',
-                'Connection Error',
-                'Failed to reach the AI parser endpoint:',
-                [err.message]
-            );
+            renderAiStatusCard({
+                errorMessage: `Connection error: ${err.message}`
+            });
         }
 
-        btn.disabled = false;
-        btn.innerHTML = currentAiMode === 'estimator'
-            ? '<i class="bi bi-stars me-1"></i> Estimate Bundle'
-            : '<i class="bi bi-lightning-charge-fill me-1"></i> Parse to Cart';
+        setAiButtonState(false);
     }
 
     function validateCheckout() {
@@ -1236,7 +1614,7 @@
                 'error',
                 'Cart is Empty',
                 'Cannot complete checkout:',
-                ['Please click a product card or parse a contractor message before checking out.']
+                ['Please click a product card or use Smart AI Assistant before checking out.']
             );
             return false;
         }
@@ -1251,6 +1629,7 @@
     function clearCart() {
         cart = [];
         document.getElementById('raw_ai_prompt_input').value = '';
+        clearAiStatusCard();
         updateCartUI();
     }
 </script>

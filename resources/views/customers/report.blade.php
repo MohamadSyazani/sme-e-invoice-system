@@ -1,6 +1,8 @@
 @extends('layouts.admin')
 
 @section('content')
+@include('partials.module-tabs', ['module' => 'customers'])
+
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4 d-print-none">
     <div>
         <h4 class="fw-bold mb-0">Buyer Tax Readiness, Credit Exposure & Loyalty Report</h4>

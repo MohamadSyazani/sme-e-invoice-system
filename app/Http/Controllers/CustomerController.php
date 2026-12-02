@@ -4,6 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\Customer;
 use App\Services\MalaysianTaxIdValidator;
+use chillerlan\QRCode\Common\EccLevel;
+use chillerlan\QRCode\Output\QRMarkupSVG;
+use chillerlan\QRCode\QRCode;
+use chillerlan\QRCode\QROptions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -37,13 +41,29 @@ class CustomerController extends Controller
         $stateOptions = MalaysianTaxIdValidator::stateOptions();
         $idTypeOptions = MalaysianTaxIdValidator::idTypeOptions();
 
+        $qrOptions = new QROptions([
+            'outputInterface' => QRMarkupSVG::class,
+            'eccLevel' => EccLevel::M,
+            'scale' => 6,
+            'outputBase64' => true,
+            'svgUseFillAttributes' => true,
+        ]);
+        $qrGenerator = new QRCode($qrOptions);
+        $tradePassQrMap = [];
+        foreach ($customers as $customer) {
+            if ($customer->trade_code !== null) {
+                $tradePassQrMap[$customer->id] = (string) $qrGenerator->render($customer->trade_code);
+            }
+        }
+
         return view('customers.index', compact(
             'customers',
             'statusFilter',
             'activeCount',
             'archivedCount',
             'stateOptions',
-            'idTypeOptions'
+            'idTypeOptions',
+            'tradePassQrMap'
         ));
     }
 

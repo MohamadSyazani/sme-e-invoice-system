@@ -70,6 +70,9 @@
     }
 </style>
 
+<!-- Module Top Tabs -->
+@include('partials.module-tabs', ['module' => 'orders'])
+
 <!-- Header Row -->
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
     <div>
@@ -186,7 +189,7 @@
                         RM {{ number_format((float) $order->total_amount, 2) }}
                     </td>
                     <td class="text-end pe-3 text-nowrap">
-                        <a href="{{ route('invoice.show', $order->id) }}" class="btn btn-sm btn-light border text-dark fw-semibold">
+                        <a href="{{ route('invoice.show', $order->id) }}" class="btn btn-sm btn-light border text-dark fw-semibold" title="View & Print E-Invoice">
                             <i class="bi bi-printer text-primary me-1"></i> View
                         </a>
                         <a href="{{ route('invoice.pdf', $order->id) }}" class="btn btn-sm btn-light border text-danger" title="Download PDF">

@@ -1,6 +1,8 @@
 @extends('layouts.admin')
 
 @section('content')
+@include('partials.module-tabs', ['module' => 'orders'])
+
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
     <div>
         <h4 class="fw-bold mb-0">Monthly Consolidated E-Invoice Batcher</h4>
@@ -26,6 +28,35 @@
         <i class="bi bi-exclamation-circle-fill me-1"></i> {{ $errors->first() }}
     </div>
 @endif
+
+@php
+    $deadlineAlertClass = match($deadlineStatus['tone'] ?? 'info') {
+        'danger' => 'alert-danger',
+        'warning' => 'alert-warning',
+        default => 'alert-info',
+    };
+    $deadlineBadgeClass = match($deadlineStatus['tone'] ?? 'info') {
+        'danger' => 'bg-danger text-white',
+        'warning' => 'bg-warning text-dark',
+        default => 'bg-primary text-white',
+    };
+@endphp
+<div class="alert {{ $deadlineAlertClass }} border-0 rounded-4 shadow-sm py-3 px-4 mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <div class="fw-bold small d-flex align-items-center gap-2">
+                <i class="bi bi-calendar-check-fill"></i>
+                <span>LHDN 7-Day Monthly Consolidation Deadline ({{ $deadlineStatus['period_label'] }})</span>
+            </div>
+            <small class="d-block mt-1">
+                Malaysian LHDN requires consolidated e-Invoices for {{ $deadlineStatus['period_label'] }} to be submitted within the first 7 calendar days of the following month (Deadline: <strong>{{ $deadlineStatus['deadline_label'] }}</strong>, MYT).
+            </small>
+        </div>
+        <span class="badge {{ $deadlineBadgeClass }} rounded-pill px-3 py-2 fw-bold">
+            {{ $deadlineStatus['badge_label'] }}
+        </span>
+    </div>
+</div>
 
 <!-- Period Selector & Submit Card -->
 <div class="card p-4 mb-4">

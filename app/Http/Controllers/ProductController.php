@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Product;
+use App\Services\FinancialReportService;
 use App\Services\GeminiVisionService;
 use App\Services\ProductImageDownloaderService;
 use App\Services\ProductImageRetrieverService;
@@ -20,6 +21,7 @@ class ProductController extends Controller
         private readonly GeminiVisionService $geminiVision,
         private readonly ProductImageRetrieverService $imageRetriever,
         private readonly ProductImageDownloaderService $imageDownloader,
+        private readonly FinancialReportService $financialReport,
     ) {}
 
     public function index(Request $request)
@@ -345,6 +347,8 @@ class ProductController extends Controller
             ->sortBy('lhdn_class_code')
             ->values();
 
+        $categoryPerformance = $this->financialReport->categoryMarginBreakdown();
+
         return view('products.report', [
             'activeSkuCount' => $activeProducts->count(),
             'totalCostValuation' => $totalCostValuation,
@@ -353,6 +357,7 @@ class ProductController extends Controller
             'lowStockItems' => $lowStockItems,
             'lowStockReorderCost' => $lowStockReorderCost,
             'taxBreakdown' => $taxBreakdown,
+            'categoryPerformance' => $categoryPerformance,
         ]);
     }
 

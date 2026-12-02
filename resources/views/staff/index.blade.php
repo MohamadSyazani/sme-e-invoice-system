@@ -47,6 +47,9 @@
     }
 </style>
 
+<!-- Module Top Tabs -->
+@include('partials.module-tabs', ['module' => 'settings'])
+
 <!-- Header Row -->
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
     <div>

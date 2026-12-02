@@ -4,6 +4,7 @@ namespace App\Contracts;
 
 use App\Models\Order;
 use App\Models\SupplierProfile;
+use Illuminate\Support\Carbon;
 
 interface MyInvoisGatewayInterface
 {
@@ -21,7 +22,7 @@ interface MyInvoisGatewayInterface
      *     status: string,
      *     uuid: ?string,
      *     long_id: ?string,
-     *     validated_at: ?\Illuminate\Support\Carbon,
+     *     validated_at: ?Carbon,
      *     qr_url: ?string,
      *     errors: array<int, array{code: string, field: string, message: string}>
      * }
@@ -31,7 +32,7 @@ interface MyInvoisGatewayInterface
     /**
      * Cancel a validated e-Invoice within the permitted 72-hour window.
      *
-     * @return array{status: string, cancelled_at: \Illuminate\Support\Carbon, reason: string}
+     * @return array{status: string, cancelled_at: Carbon, reason: string}
      */
     public function cancelDocument(Order $order, string $reason): array;
 }

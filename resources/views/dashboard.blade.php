@@ -298,6 +298,50 @@
             grid-template-columns: 1fr;
         }
     }
+
+    .attention-strip {
+        background: #FFFFFF;
+        border-radius: 16px;
+        border: 1px solid #EEF2F6;
+        padding: 0.75rem 1.15rem;
+        box-shadow: 0 4px 16px rgba(15, 23, 42, 0.02);
+    }
+
+    .attention-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        padding: 0.35rem 0.75rem;
+        border-radius: 999px;
+        font-size: 0.78rem;
+        font-weight: 700;
+        text-decoration: none;
+        transition: transform 0.15s ease;
+    }
+
+    .attention-pill:hover {
+        transform: translateY(-1px);
+    }
+
+    .compliance-bar-link {
+        display: block;
+        text-decoration: none;
+        padding: 0.45rem 0.65rem;
+        border-radius: 12px;
+        transition: background-color 0.15s ease;
+    }
+
+    .compliance-bar-link:hover {
+        background-color: #F8FAFC;
+    }
+
+    .esg-pillar-card {
+        background: #F8FAFC;
+        border: 1px solid #EEF2F6;
+        border-radius: 16px;
+        padding: 1rem 1.1rem;
+        height: 100%;
+    }
 </style>
 
 @if(session('success'))
@@ -326,6 +370,67 @@
         </a>
     </div>
 </div>
+
+<!-- Needs Attention LHDN & Operations Strip -->
+<div class="attention-strip d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <span class="small fw-bold text-uppercase text-muted me-1" style="letter-spacing: 0.04em;">
+            <i class="bi bi-bell-fill text-primary me-1"></i> Needs Attention
+        </span>
+        @if(count($attentionItems ?? []) > 0)
+            @foreach($attentionItems as $item)
+                @php
+                    [$pillBg, $pillColor] = match($item['tone']) {
+                        'danger' => ['#FEE2E2', '#DC2626'],
+                        'warning' => ['#FEF3C7', '#B45309'],
+                        default => ['#E0F2FE', '#0284C7'],
+                    };
+                @endphp
+                <a href="{{ $item['url'] }}" class="attention-pill" style="background-color: {{ $pillBg }}; color: {{ $pillColor }};">
+                    <i class="bi {{ $item['icon'] }}"></i>
+                    <span>{{ $item['label'] }}</span>
+                    <span class="badge rounded-pill bg-white text-dark">{{ $item['count'] }}</span>
+                </a>
+            @endforeach
+        @else
+            <span class="attention-pill" style="background-color: #DCFCE7; color: #15803D;">
+                <i class="bi bi-check-circle-fill"></i>
+                <span>All Clear — No pending LHDN claims, invalid invoices, low-stock alerts, or high-risk Hutang</span>
+            </span>
+        @endif
+    </div>
+</div>
+
+@if(!empty($consolidationBanner))
+    @php
+        $bannerAlertClass = match($consolidationBanner['tone'] ?? 'info') {
+            'danger' => 'alert-danger',
+            'warning' => 'alert-warning',
+            default => 'alert-info',
+        };
+        $bannerBadgeClass = match($consolidationBanner['tone'] ?? 'info') {
+            'danger' => 'bg-danger text-white',
+            'warning' => 'bg-warning text-dark',
+            default => 'bg-primary text-white',
+        };
+    @endphp
+    <div class="alert {{ $bannerAlertClass }} border-0 rounded-4 shadow-sm py-2 px-3 mb-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div class="small">
+                <span class="fw-bold"><i class="bi bi-calendar-event-fill me-1"></i> LHDN 7-Day Monthly Consolidation ({{ $consolidationBanner['period_label'] }}):</span>
+                {{ $consolidationBanner['eligible_count'] }} unbatched walk-in receipt(s) due by <strong>{{ $consolidationBanner['deadline_label'] }}</strong> (MYT).
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <span class="badge {{ $bannerBadgeClass }} rounded-pill px-3 py-1 fw-bold">
+                    {{ $consolidationBanner['badge_label'] }}
+                </span>
+                <a href="{{ route('consolidation.index', ['period' => $consolidationBanner['period']]) }}" class="btn btn-sm btn-light border fw-semibold">
+                    Open Batcher
+                </a>
+            </div>
+        </div>
+    </div>
+@endif
 
 <!-- Financial P&L Period Filter -->
 <form method="GET" action="{{ route('dashboard') }}" class="card p-3 mb-4">
@@ -561,45 +666,38 @@
 
         <div id="ai-insights-container" class="card p-4 d-none"></div>
 
-        <!-- 3. Chart.js Financial Analytics (Monthly P&L + Top Hardware Categories) -->
+        <!-- 3. Chart.js Financial Analytics (Monthly P&L + LHDN E-Invoice Compliance Ring) -->
         @php
-            $rawCategoryLabels = $pnl['category_series']['labels'] ?? [];
-            $rawCategoryValues = $pnl['category_series']['values'] ?? [];
-            $categoryPalette = ['#2563EB', '#F95738', '#F59E0B', '#10B981', '#8B5CF6', '#06B6D4'];
-            $combinedCategories = [];
-            foreach ($rawCategoryLabels as $idx => $label) {
-                $val = (float) ($rawCategoryValues[$idx] ?? 0);
-                if ($val > 0) {
-                    $combinedCategories[] = ['label' => (string) $label, 'value' => $val];
-                }
-            }
+            $lhdnCompliance = $pnl['lhdn_compliance'] ?? [
+                'total_non_cancelled' => 0,
+                'compliant_count' => 0,
+                'compliance_rate_pct' => 0.0,
+                'cancelled_count' => 0,
+                'invalid_count' => 0,
+                'draft_count' => 0,
+                'buckets' => [],
+            ];
+            $complianceBuckets = $lhdnCompliance['buckets'] ?? [];
+            $invalidOrDraftStatus = (($lhdnCompliance['invalid_count'] ?? 0) > 0 && ($lhdnCompliance['draft_count'] ?? 0) > 0)
+                ? 'NEEDS_ACTION'
+                : (($lhdnCompliance['invalid_count'] ?? 0) > 0 ? 'INVALID' : 'DRAFT');
 
-            if (count($combinedCategories) > 5) {
-                $topFour = array_slice($combinedCategories, 0, 4);
-                $othersSum = array_sum(array_column(array_slice($combinedCategories, 4), 'value'));
-                $combinedCategories = $topFour;
-                if ($othersSum > 0) {
-                    $combinedCategories[] = ['label' => 'Others', 'value' => round($othersSum, 2)];
-                }
-            }
+            $complianceRows = array_map(function (array $bucket) use ($invalidOrDraftStatus): array {
+                $url = match($bucket['key']) {
+                    'validated' => route('orders.index', ['status' => 'VALID']),
+                    'consolidated' => route('orders.index', ['status' => 'CONSOLIDATED']),
+                    'pending_consolidation' => route('consolidation.index'),
+                    default => route('orders.index', ['status' => $invalidOrDraftStatus]),
+                };
 
-            $categoryTotal = round((float) array_sum(array_column($combinedCategories, 'value')), 2);
-            $categoryBreakdown = [];
-            foreach ($combinedCategories as $idx => $entry) {
-                $pct = $categoryTotal > 0 ? round(($entry['value'] / $categoryTotal) * 100, 1) : 0.0;
-                $categoryBreakdown[] = [
-                    'label' => $entry['label'],
-                    'value' => round($entry['value'], 2),
-                    'pct' => $pct,
-                    'color' => $categoryPalette[$idx % count($categoryPalette)],
-                ];
-            }
+                return array_merge($bucket, ['url' => $url]);
+            }, $complianceBuckets);
 
-            $normalizedCategorySeries = [
-                'labels' => array_column($categoryBreakdown, 'label'),
-                'values' => array_column($categoryBreakdown, 'value'),
-                'colors' => array_column($categoryBreakdown, 'color'),
-                'total' => $categoryTotal,
+            $complianceChartPayload = [
+                'labels' => array_column($complianceRows, 'label'),
+                'counts' => array_column($complianceRows, 'count'),
+                'colors' => array_column($complianceRows, 'color'),
+                'total' => (int) ($lhdnCompliance['total_non_cancelled'] ?? 0),
             ];
 
             $periodPillLabel = (!empty($startDate) || !empty($endDate))
@@ -634,6 +732,10 @@
                     <div style="position: relative; height: 270px;">
                         <canvas id="monthlyPnlChart"></canvas>
                     </div>
+                    <div class="mt-3 px-3 py-2 rounded-3 small d-flex align-items-center gap-2" style="background-color: #F8FAFC; border: 1px solid #EEF2F6; color: #334155;">
+                        <i class="bi bi-lightbulb-fill text-primary flex-shrink-0"></i>
+                        <span class="fw-medium">{{ $pnlTakeaway }}</span>
+                    </div>
                 </div>
             </div>
 
@@ -641,45 +743,51 @@
                 <div class="saas-chart-card">
                     <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3">
                         <div>
-                            <h6 class="fw-bold mb-0" style="color: #0F172A;">Top-Selling Hardware Categories</h6>
-                            <small class="text-muted">Sales share by product category</small>
+                            <h6 class="fw-bold mb-0" style="color: #0F172A;">LHDN E-Invoice Compliance Breakdown</h6>
+                            <small class="text-muted">Click any status bar to open the filtered MyInvois ledger or monthly batcher</small>
                         </div>
                         <span class="chart-pill-badge">{{ $periodPillLabel }}</span>
                     </div>
 
                     <div class="category-analytics-grid">
                         <div class="doughnut-ring-wrap">
-                            <canvas id="categoryDoughnutChart"></canvas>
+                            <canvas id="lhdnComplianceChart"></canvas>
                             <div class="doughnut-center-overlay">
-                                <span class="text-muted fw-semibold" style="font-size: 0.72rem; letter-spacing: 0.04em; text-transform: uppercase;">Total</span>
-                                <span class="fw-bold" style="color: #0F172A; font-size: 1.08rem; line-height: 1.25;">
-                                    RM {{ number_format($categoryTotal, $categoryTotal == floor($categoryTotal) ? 0 : 2) }}
+                                <span class="text-muted fw-semibold" style="font-size: 0.7rem; letter-spacing: 0.04em; text-transform: uppercase;">Compliant</span>
+                                <span class="fw-bold" style="color: #0F172A; font-size: 1.18rem; line-height: 1.25;">
+                                    {{ number_format((float) ($lhdnCompliance['compliance_rate_pct'] ?? 0), 1) }}%
                                 </span>
+                                <small class="text-muted" style="font-size: 0.68rem;">
+                                    {{ $lhdnCompliance['compliant_count'] ?? 0 }} / {{ $lhdnCompliance['total_non_cancelled'] ?? 0 }} docs
+                                </small>
                             </div>
                         </div>
 
                         <div>
-                            @if(count($categoryBreakdown) > 0)
-                                <div class="d-flex flex-column gap-3">
-                                    @foreach($categoryBreakdown as $catRow)
-                                        <div>
+                            @if(($lhdnCompliance['total_non_cancelled'] ?? 0) > 0)
+                                <div class="d-flex flex-column gap-2">
+                                    @foreach($complianceRows as $bucket)
+                                        <a href="{{ $bucket['url'] }}" class="compliance-bar-link">
                                             <div class="d-flex justify-content-between align-items-baseline gap-2 mb-1" style="font-size: 0.82rem;">
-                                                <span class="fw-semibold text-truncate" style="color: #0F172A;">{{ $catRow['label'] }}</span>
+                                                <span class="fw-semibold text-truncate" style="color: #0F172A;">
+                                                    <span class="d-inline-block rounded-circle me-1" style="width: 8px; height: 8px; background-color: {{ $bucket['color'] }};"></span>
+                                                    {{ $bucket['label'] }}
+                                                </span>
                                                 <span style="color: #64748B; white-space: nowrap;">
-                                                    RM {{ number_format($catRow['value'], $catRow['value'] == floor($catRow['value']) ? 0 : 2) }} / {{ number_format($catRow['pct'], 1) }}%
+                                                    {{ $bucket['count'] }} docs • RM {{ number_format($bucket['amount'], 2) }} ({{ number_format($bucket['pct'], 1) }}%)
                                                 </span>
                                             </div>
                                             <div class="cat-progress-track">
-                                                <div class="cat-progress-fill" style="width: {{ min(100, max(2, $catRow['pct'])) }}%; background-color: {{ $catRow['color'] }};"></div>
+                                                <div class="cat-progress-fill" style="width: {{ $bucket['count'] > 0 ? min(100, max(3, $bucket['pct'])) : 0 }}%; background-color: {{ $bucket['color'] }};"></div>
                                             </div>
-                                        </div>
+                                        </a>
                                     @endforeach
                                 </div>
                             @else
                                 <div class="p-4 rounded-4 text-center" style="background-color: #F8FAFC; border: 1px dashed #CBD5E1;">
-                                    <i class="bi bi-pie-chart text-muted fs-4 d-block mb-1"></i>
-                                    <div class="fw-semibold small" style="color: #334155;">No category sales yet</div>
-                                    <small class="text-muted">Completed sales in the selected period will appear here.</small>
+                                    <i class="bi bi-patch-check text-muted fs-4 d-block mb-1"></i>
+                                    <div class="fw-semibold small" style="color: #334155;">No non-cancelled documents yet</div>
+                                    <small class="text-muted">POS receipts and LHDN e-invoices in the selected period will appear here.</small>
                                 </div>
                             @endif
                         </div>
@@ -688,54 +796,114 @@
             </div>
         </div>
 
-        <!-- 4. Track 2 (SME 4.0 & Green Transition): Paperless & Green ESG Impact -->
+        <!-- 4. Track 2 (SME 4.0 & Green Transition): Full E-S-G Impact Card -->
         <div class="card p-4" style="border-left: 4px solid #16A34A;">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                 <div>
                     <span class="badge bg-success bg-opacity-10 text-success fw-bold mb-1">TRACK 2 • SME 4.0 &amp; GREEN TRANSITION</span>
                     <h6 class="fw-bold mb-0">Paperless &amp; Green ESG Impact</h6>
-                    <small class="text-muted">Quantified paper, printing cost, CO2e, and delivery fuel efficiency from digital MyInvois &amp; Telegram dispatch</small>
+                    <small class="text-muted">Live Environmental, Social &amp; Governance telemetry from MyInvois, contractor credit, and delivery fuel logs</small>
                 </div>
                 <span class="badge bg-light text-success border border-success-subtle">Live DB Telemetry</span>
             </div>
 
-            <div class="row g-3 mb-3">
-                <div class="col-6 col-md-3">
-                    <div class="p-3 rounded-4 bg-success bg-opacity-10 h-100">
-                        <small class="text-muted d-block">Paperless Documents</small>
-                        <h5 class="fw-bold text-success mb-0">{{ number_format($esg['paperless_orders_count']) }}</h5>
-                        <small class="text-muted" style="font-size: 0.72rem;">{{ $esg['sheets_saved'] }} A4/NCR sheets saved</small>
-                    </div>
-                </div>
-                <div class="col-6 col-md-3">
-                    <div class="p-3 rounded-4 bg-primary bg-opacity-10 h-100">
-                        <small class="text-muted d-block">Printing Cost Saved</small>
-                        <h5 class="fw-bold text-primary mb-0">RM {{ number_format($esg['rm_printing_saved'], 2) }}</h5>
-                        <small class="text-muted" style="font-size: 0.72rem;">@ RM {{ number_format((float) config('esg.printing_cost_per_sheet_rm'), 2) }}/sheet</small>
-                    </div>
-                </div>
-                <div class="col-6 col-md-3">
-                    <div class="p-3 rounded-4 bg-info bg-opacity-10 h-100">
-                        <small class="text-muted d-block">Estimated CO2e Avoided</small>
-                        <h5 class="fw-bold text-dark mb-0">{{ number_format($esg['co2_kg_avoided'], 3) }} kg</h5>
-                        <small class="text-muted" style="font-size: 0.72rem;">~{{ number_format($esg['trees_preserved'], 4) }} trees preserved</small>
-                    </div>
-                </div>
-                <div class="col-6 col-md-3">
-                    <div class="p-3 rounded-4 bg-warning bg-opacity-10 h-100">
-                        <small class="text-muted d-block">Lorry Fuel / Delivery</small>
-                        <h5 class="fw-bold text-dark mb-0">RM {{ number_format($esg['fuel_rm_per_delivery'], 2) }}</h5>
-                        <small class="text-muted" style="font-size: 0.72rem;">{{ $esg['site_delivery_orders_count'] }} site deliveries</small>
-                    </div>
-                </div>
-            </div>
+            <div class="row g-3">
+                <!-- E: Environmental -->
+                <div class="col-lg-4">
+                    <div class="esg-pillar-card">
+                        <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
+                            <span class="fw-bold small text-success"><i class="bi bi-leaf-fill me-1"></i> E · Environmental</span>
+                            <span class="badge bg-success-subtle text-success">{{ number_format($esg['digital_adoption_rate'], 1) }}% Digital</span>
+                        </div>
 
-            <div class="d-flex flex-wrap gap-3 small text-muted pt-2 border-top">
-                <span><strong class="text-dark">{{ number_format($esg['telegram_dispatches_count']) }}</strong> Telegram PDF Dispatches</span>
-                <span>•</span>
-                <span><strong class="text-dark">{{ number_format($esg['self_service_claims_count']) }}</strong> Self-Service E-Invoice Claims</span>
-                <span>•</span>
-                <span><strong class="text-dark">{{ number_format($esg['consolidated_receipts_count']) }}</strong> Consolidated Receipts</span>
+                        <div class="mb-2">
+                            <small class="text-muted d-block">Paperless Documents</small>
+                            <div class="fw-bold text-success fs-5">{{ number_format($esg['paperless_orders_count']) }}</div>
+                            <small class="text-muted" style="font-size: 0.73rem;">{{ $esg['sheets_saved'] }} A4/NCR sheets saved • ~{{ number_format($esg['trees_preserved'], 4) }} trees</small>
+                        </div>
+
+                        <div class="row g-2 mb-2">
+                            <div class="col-6">
+                                <div class="p-2 rounded-3 bg-white border">
+                                    <small class="text-muted d-block" style="font-size: 0.68rem;">Printing Saved</small>
+                                    <span class="fw-bold small text-primary">RM {{ number_format($esg['rm_printing_saved'], 2) }}</span>
+                                </div>
+                            </div>
+                            <div class="col-6">
+                                <div class="p-2 rounded-3 bg-white border">
+                                    <small class="text-muted d-block" style="font-size: 0.68rem;">Paperless CO2e Avoided</small>
+                                    <span class="fw-bold small text-dark">{{ number_format($esg['co2_kg_avoided'], 3) }} kg</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="p-2 rounded-3 bg-white border">
+                            <small class="text-muted d-block fw-semibold" style="font-size: 0.7rem;">Delivery Carbon Footprint Tracking</small>
+                            <div class="d-flex justify-content-between align-items-baseline mt-1">
+                                <span class="fw-bold small text-dark">{{ number_format($esg['delivery_co2_kg'], 2) }} kg CO2e</span>
+                                <small class="text-muted" style="font-size: 0.7rem;">{{ number_format($esg['diesel_litres_estimated'], 2) }} L est. diesel</small>
+                            </div>
+                            <small class="text-muted d-block" style="font-size: 0.7rem;">
+                                Lorry Fuel / Delivery: <strong>RM {{ number_format($esg['fuel_rm_per_delivery'], 2) }}</strong> ({{ $esg['site_delivery_orders_count'] }} deliveries)
+                            </small>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- S: Social -->
+                <div class="col-lg-4">
+                    <div class="esg-pillar-card">
+                        <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
+                            <span class="fw-bold small text-primary"><i class="bi bi-people-fill me-1"></i> S · Social</span>
+                            <span class="badge bg-primary-subtle text-primary">{{ $esg['active_credit_contractors_count'] }} Credit SMEs</span>
+                        </div>
+
+                        <div class="mb-2">
+                            <small class="text-muted d-block">SME Contractor Credit Facility</small>
+                            <div class="fw-bold text-primary fs-5">RM {{ number_format($esg['sme_credit_facility_rm'], 2) }}</div>
+                            <small class="text-muted" style="font-size: 0.73rem;">Utilized Hutang: RM {{ number_format($esg['sme_credit_utilized_rm'], 2) }}</small>
+                        </div>
+
+                        <div class="p-2 rounded-3 bg-white border mb-2">
+                            <small class="text-muted d-block" style="font-size: 0.7rem;">Public PII-Masked QR Verifications</small>
+                            <div class="fw-bold small text-dark">{{ number_format($esg['public_pii_masked_verified_count']) }} invoices protected</div>
+                            <small class="text-muted" style="font-size: 0.68rem;">Buyer name &amp; TIN masked on public /verify/{uuid}</small>
+                        </div>
+
+                        <div class="small text-muted pt-1">
+                            <div><strong class="text-dark">{{ number_format($esg['self_service_claims_count']) }}</strong> Self-Service E-Invoice Claims</div>
+                            <div><strong class="text-dark">{{ number_format($esg['telegram_dispatches_count']) }}</strong> Telegram PDF Dispatches</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- G: Governance -->
+                <div class="col-lg-4">
+                    <div class="esg-pillar-card">
+                        <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
+                            <span class="fw-bold small text-dark"><i class="bi bi-shield-lock-fill me-1 text-primary"></i> G · Governance</span>
+                            <span class="badge bg-success-subtle text-success">{{ number_format($esg['lhdn_compliance_rate'], 1) }}% Compliant</span>
+                        </div>
+
+                        <div class="mb-2">
+                            <small class="text-muted d-block">LHDN Statutory Compliance Rate</small>
+                            <div class="fw-bold text-dark fs-5">{{ number_format($esg['lhdn_compliance_rate'], 1) }}%</div>
+                            <small class="text-muted" style="font-size: 0.73rem;">{{ number_format($esg['consolidated_receipts_count']) }} consolidated walk-in receipts</small>
+                        </div>
+
+                        <div class="p-2 rounded-3 bg-white border mb-2">
+                            <small class="text-muted d-block" style="font-size: 0.7rem;">Staff Security Login Audit</small>
+                            <div class="fw-bold small text-dark">{{ number_format($esg['login_audit_events_count']) }} audited sign-in events</div>
+                        </div>
+
+                        <div class="p-2 rounded-3 bg-white border">
+                            <small class="text-muted d-block" style="font-size: 0.7rem;">Immutable Ledger Controls</small>
+                            <span class="badge {{ $esg['immutable_records_enforced'] ? 'bg-success-subtle text-success' : 'bg-secondary-subtle text-secondary' }}">
+                                {{ $esg['immutable_records_enforced'] ? 'Enforced: Soft-Archive + 72h LHDN Lock' : 'Standard' }}
+                            </span>
+                        </div>
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -950,7 +1118,7 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
 <script>
 const monthlyPnlData = @json($pnl['monthly_series']);
-const categoryChartData = @json($normalizedCategorySeries);
+const lhdnComplianceData = @json($complianceChartPayload);
 
 function openEditExpenseModal(btn) {
     document.getElementById('editExpenseForm').action = btn.dataset.action;
@@ -1156,24 +1324,24 @@ function formatFullRm(value) {
         });
     }
 
-    const categoryCanvas = document.getElementById('categoryDoughnutChart');
-    if (categoryCanvas && categoryChartData) {
-        const hasCategories = Array.isArray(categoryChartData.labels) && categoryChartData.labels.length > 0;
-        const totalValue = Number(categoryChartData.total) || 0;
+    const complianceCanvas = document.getElementById('lhdnComplianceChart');
+    if (complianceCanvas && lhdnComplianceData) {
+        const totalDocs = Number(lhdnComplianceData.total) || 0;
+        const hasDocs = totalDocs > 0;
 
-        new Chart(categoryCanvas, {
+        new Chart(complianceCanvas, {
             type: 'doughnut',
             data: {
-                labels: hasCategories ? categoryChartData.labels : ['No Sales Yet'],
+                labels: hasDocs ? lhdnComplianceData.labels : ['No Documents Yet'],
                 datasets: [{
-                    data: hasCategories ? categoryChartData.values : [1],
-                    backgroundColor: hasCategories
-                        ? (categoryChartData.colors || ['#2563EB', '#F95738', '#F59E0B', '#10B981', '#8B5CF6', '#06B6D4'])
+                    data: hasDocs ? lhdnComplianceData.counts : [1],
+                    backgroundColor: hasDocs
+                        ? (lhdnComplianceData.colors || ['#10B981', '#2563EB', '#F59E0B', '#EF4444'])
                         : ['#E2E8F0'],
                     borderWidth: 3,
                     borderColor: '#FFFFFF',
-                    borderRadius: hasCategories ? 6 : 0,
-                    hoverOffset: hasCategories ? 5 : 0
+                    borderRadius: hasDocs ? 6 : 0,
+                    hoverOffset: hasDocs ? 5 : 0
                 }]
             },
             options: {
@@ -1183,7 +1351,7 @@ function formatFullRm(value) {
                 plugins: {
                     legend: { display: false },
                     tooltip: {
-                        enabled: hasCategories,
+                        enabled: hasDocs,
                         backgroundColor: '#1E293B',
                         titleColor: '#F8FAFC',
                         bodyColor: '#E2E8F0',
@@ -1192,8 +1360,8 @@ function formatFullRm(value) {
                         callbacks: {
                             label(context) {
                                 const val = Number(context.parsed) || 0;
-                                const pct = totalValue > 0 ? ((val / totalValue) * 100).toFixed(1) : '0.0';
-                                return ` ${context.label}: ${formatFullRm(val)} (${pct}%)`;
+                                const pct = totalDocs > 0 ? ((val / totalDocs) * 100).toFixed(1) : '0.0';
+                                return ` ${context.label}: ${val} docs (${pct}%)`;
                             }
                         }
                     }

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Customer;
+use App\Models\EinvoiceRequest;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\ShopExpense;
@@ -79,6 +80,70 @@ class DashboardController extends Controller
             ->take(5)
             ->get();
 
+        $pendingClaimsCount = EinvoiceRequest::where('status', 'PENDING')->count();
+        $invalidOrdersCount = Order::where('lhdn_status', 'INVALID')->count();
+        $draftOrdersCount = Order::where('lhdn_status', 'DRAFT')->count();
+        $invalidOrDraftCount = $invalidOrdersCount + $draftOrdersCount;
+        $invalidOrDraftStatus = ($invalidOrdersCount > 0 && $draftOrdersCount > 0)
+            ? 'NEEDS_ACTION'
+            : ($invalidOrdersCount > 0 ? 'INVALID' : 'DRAFT');
+
+        $highRiskHutangCount = Customer::query()
+            ->where('customer_type', 'CONTRACTOR')
+            ->where(function ($query): void {
+                $query->whereNull('status')->orWhere('status', 'ACTIVE');
+            })
+            ->where('credit_limit', '>', 0)
+            ->get(['credit_limit', 'current_debt'])
+            ->filter(fn (Customer $c): bool => ((float) $c->current_debt / (float) $c->credit_limit) >= 0.80)
+            ->count();
+
+        $attentionItems = array_values(array_filter([
+            [
+                'key' => 'claims',
+                'label' => 'Pending Buyer Claims',
+                'count' => $pendingClaimsCount,
+                'url' => route('customers.einvoice-requests.index', ['status' => 'PENDING']),
+                'icon' => 'bi-inbox-fill',
+                'tone' => 'warning',
+            ],
+            [
+                'key' => 'consolidation',
+                'label' => 'Unbatched Walk-In Receipts',
+                'count' => $pendingLhdnCount,
+                'url' => route('consolidation.index'),
+                'icon' => 'bi-layers-fill',
+                'tone' => 'primary',
+            ],
+            [
+                'key' => 'invalid_draft',
+                'label' => 'Invalid / Draft Invoices',
+                'count' => $invalidOrDraftCount,
+                'url' => route('orders.index', ['status' => $invalidOrDraftStatus]),
+                'icon' => 'bi-exclamation-triangle-fill',
+                'tone' => 'danger',
+            ],
+            [
+                'key' => 'low_stock',
+                'label' => 'Low-Stock SKUs',
+                'count' => $lowStockProducts->count(),
+                'url' => route('products.report'),
+                'icon' => 'bi-box-seam-fill',
+                'tone' => 'warning',
+            ],
+            [
+                'key' => 'high_risk_hutang',
+                'label' => 'High-Risk Hutang (>=80%)',
+                'count' => $highRiskHutangCount,
+                'url' => route('customers.report'),
+                'icon' => 'bi-shield-exclamation',
+                'tone' => 'danger',
+            ],
+        ], static fn (array $item): bool => $item['count'] > 0));
+
+        $pnlTakeaway = $this->buildMonthlyPnlTakeaway($pnl['monthly_series']);
+        $consolidationBanner = $this->resolveConsolidationBanner();
+
         return view('dashboard', compact(
             'startDate',
             'endDate',
@@ -100,7 +165,10 @@ class DashboardController extends Controller
             'validatedLhdnCount',
             'lowStockProducts',
             'recentExpenses',
-            'recentLogins'
+            'recentLogins',
+            'attentionItems',
+            'pnlTakeaway',
+            'consolidationBanner'
         ));
     }
 
@@ -199,5 +267,130 @@ class DashboardController extends Controller
         } catch (Throwable) {
             return null;
         }
+    }
+
+    /**
+     * Summarize current vs. previous month gross margin % and OpEx ratio in one plain-English sentence.
+     *
+     * @param  array{labels?: array<int, string>, revenue?: array<int, float>, cogs?: array<int, float>, opex?: array<int, float>}  $monthlySeries
+     */
+    private function buildMonthlyPnlTakeaway(array $monthlySeries): string
+    {
+        $labels = $monthlySeries['labels'] ?? [];
+        $revenues = $monthlySeries['revenue'] ?? [];
+        $cogsList = $monthlySeries['cogs'] ?? [];
+        $opexList = $monthlySeries['opex'] ?? [];
+
+        $count = count($labels);
+        if ($count < 2) {
+            return 'Monthly P&L comparison will appear once at least two months of ledger data are available.';
+        }
+
+        $currIdx = $count - 1;
+        $prevIdx = $count - 2;
+
+        $currLabel = (string) ($labels[$currIdx] ?? 'Current Month');
+        $prevLabel = (string) ($labels[$prevIdx] ?? 'Previous Month');
+
+        $currRev = (float) ($revenues[$currIdx] ?? 0.0);
+        $currCogs = (float) ($cogsList[$currIdx] ?? 0.0);
+        $currOpex = (float) ($opexList[$currIdx] ?? 0.0);
+
+        $prevRev = (float) ($revenues[$prevIdx] ?? 0.0);
+        $prevCogs = (float) ($cogsList[$prevIdx] ?? 0.0);
+        $prevOpex = (float) ($opexList[$prevIdx] ?? 0.0);
+
+        if ($currRev <= 0 && $prevRev <= 0) {
+            if ($currOpex > 0) {
+                return "{$currLabel} has no recognized net revenue yet, with RM ".number_format($currOpex, 2).' in operating expenses recorded (vs RM '.number_format($prevOpex, 2)." in {$prevLabel}).";
+            }
+
+            return "No recognized net revenue or operating expenses recorded for {$currLabel} or {$prevLabel} yet.";
+        }
+
+        if ($currRev <= 0 && $prevRev > 0) {
+            $prevMargin = (($prevRev - $prevCogs) / $prevRev) * 100;
+            $prevOpexRatio = ($prevOpex / $prevRev) * 100;
+
+            return sprintf(
+                '%s has no recognized net revenue yet (vs %s gross margin %.1f%% and OpEx ratio %.1f%%).',
+                $currLabel,
+                $prevLabel,
+                $prevMargin,
+                $prevOpexRatio
+            );
+        }
+
+        $currMargin = (($currRev - $currCogs) / $currRev) * 100;
+        $currOpexRatio = ($currOpex / $currRev) * 100;
+
+        if ($prevRev <= 0) {
+            return sprintf(
+                '%s gross margin is %.1f%% with OpEx at %.1f%% of net revenue (no prior-month revenue in %s for comparison).',
+                $currLabel,
+                $currMargin,
+                $currOpexRatio,
+                $prevLabel
+            );
+        }
+
+        $prevMargin = (($prevRev - $prevCogs) / $prevRev) * 100;
+        $prevOpexRatio = ($prevOpex / $prevRev) * 100;
+
+        $marginDelta = round($currMargin - $prevMargin, 1);
+        $opexDelta = round($currOpexRatio - $prevOpexRatio, 1);
+
+        $marginDeltaText = ($marginDelta >= 0 ? '+' : '').number_format($marginDelta, 1).' pts vs '.$prevLabel;
+        $opexDeltaText = ($opexDelta >= 0 ? '+' : '').number_format($opexDelta, 1).' pts vs '.$prevLabel;
+
+        return sprintf(
+            '%s gross margin is %.1f%% (%s) with OpEx at %.1f%% of net revenue (%s).',
+            $currLabel,
+            $currMargin,
+            $marginDeltaText,
+            $currOpexRatio,
+            $opexDeltaText
+        );
+    }
+
+    /**
+     * Surface the LHDN 7-day consolidation deadline banner when unbatched walk-in receipts exist.
+     *
+     * @return ?array{
+     *     period: string,
+     *     period_label: string,
+     *     deadline_date: string,
+     *     deadline_label: string,
+     *     status: string,
+     *     days_remaining: int,
+     *     days_overdue: int,
+     *     badge_label: string,
+     *     tone: string,
+     *     eligible_count: int
+     * }
+     */
+    private function resolveConsolidationBanner(): ?array
+    {
+        $nowMyt = Carbon::now('Asia/Kuala_Lumpur');
+        $prevPeriod = $nowMyt->copy()->subMonth()->format('Y-m');
+        $currPeriod = $nowMyt->format('Y-m');
+
+        $prevEligibleCount = $this->consolidationService->getEligibleOrders($prevPeriod)->count();
+        if ($prevEligibleCount > 0) {
+            return array_merge(
+                $this->consolidationService->getDeadlineStatus($prevPeriod, $nowMyt),
+                ['eligible_count' => $prevEligibleCount]
+            );
+        }
+
+        $currEligibleCount = $this->consolidationService->getEligibleOrders($currPeriod)->count();
+        if ($currEligibleCount > 0) {
+            return array_merge(
+                $this->consolidationService->getDeadlineStatus($currPeriod, $nowMyt),
+                ['eligible_count' => $currEligibleCount]
+            );
+        }
+
+        return null;
     }
 }

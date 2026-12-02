@@ -208,7 +208,7 @@ class ProductImageRetrieverService
 
         for ($i = 0; $i < $count; $i++) {
             $token = $tokens[$i];
-            $plain = trim($token, "()[]{},.;:/");
+            $plain = trim($token, '()[]{},.;:/');
             if ($plain === '') {
                 continue;
             }
@@ -221,7 +221,7 @@ class ProductImageRetrieverService
                 continue;
             }
 
-            $nextPlain = $i + 1 < $count ? trim($tokens[$i + 1], "()[]{},.;:/") : '';
+            $nextPlain = $i + 1 < $count ? trim($tokens[$i + 1], '()[]{},.;:/') : '';
             if ($nextPlain !== '' && preg_match('/\d/', $nextPlain) === 1 && preg_match('/^[A-Z]{2,5}$/', $plain) === 1) {
                 continue;
             }

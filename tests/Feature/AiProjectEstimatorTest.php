@@ -111,15 +111,17 @@ class AiProjectEstimatorTest extends TestCase
         $this->assertCount(2, $estimatorResponse->json('items'));
         $this->assertStringNotContainsString('<script>', (string) $estimatorResponse->json('project_summary'));
 
-        // Direct mode (omitting mode) keeps backward compatibility
+        // Explicit direct mode keeps backward compatibility
         $this->actingAs($cashier)
             ->postJson(route('pos.parse.ai'), [
                 'raw_text' => '2 PVC Pipe 20mm',
+                'mode' => 'direct',
             ])
             ->assertOk()
             ->assertJson([
                 'status' => 'success',
                 'mode' => 'direct',
+                'detected_intent' => 'direct',
             ]);
 
         // Invalid mode returns 422
@@ -130,5 +132,93 @@ class AiProjectEstimatorTest extends TestCase
             ])
             ->assertStatus(422)
             ->assertJsonValidationErrors('mode');
+    }
+
+    public function test_pos_smart_ai_auto_mode_detects_direct_and_estimator_intents(): void
+    {
+        $cashier = User::factory()->create(['role' => 'CASHIER', 'status' => 'ACTIVE']);
+        config(['services.groq.api_key' => 'test-groq-key', 'services.http.verify_ssl' => true]);
+
+        $pipe = Product::create([
+            'sku' => 'AUTO-PVC-01',
+            'name' => 'PVC Pipe 20mm 3m',
+            'category' => 'Plumbing',
+            'unit_type' => 'PIECE',
+            'lhdn_class_code' => '022',
+            'supplier_cost_price' => 6.00,
+            'retail_selling_price' => 10.00,
+            'stock_quantity' => 40,
+            'low_stock_threshold' => 5,
+            'status' => 'ACTIVE',
+        ]);
+
+        Http::fakeSequence('https://api.groq.com/*')
+            ->push([
+                'choices' => [[
+                    'message' => [
+                        'content' => json_encode([
+                            'status' => 'success',
+                            'detected_intent' => 'direct',
+                            'items' => [
+                                ['product_id' => $pipe->id, 'qty' => 4, 'sale_mode' => 'BASE'],
+                            ],
+                            'unmatched' => ['Simen Putih'],
+                        ]),
+                    ],
+                ]],
+            ], 200)
+            ->push([
+                'choices' => [[
+                    'message' => [
+                        'content' => json_encode([
+                            'status' => 'success',
+                            'detected_intent' => 'estimator',
+                            'project_summary' => 'Sink repair materials.<img src=x onerror=alert(1)>',
+                            'items' => [
+                                ['product_id' => $pipe->id, 'qty' => 2, 'sale_mode' => 'BASE'],
+                            ],
+                            'unmatched' => ['<b>Solvent Glue</b>'],
+                        ]),
+                    ],
+                ]],
+            ], 200);
+
+        // Omitting mode defaults to 'auto' and resolves direct intent cleanly
+        $directAuto = $this->actingAs($cashier)
+            ->postJson(route('pos.parse.ai'), [
+                'raw_text' => '4 paip PVC dan simen putih',
+            ])
+            ->assertOk()
+            ->assertJson([
+                'status' => 'success',
+                'mode' => 'auto',
+                'detected_intent' => 'direct',
+                'items' => [
+                    ['product_id' => $pipe->id, 'qty' => 4, 'sale_mode' => 'BASE'],
+                ],
+                'unmatched' => ['Simen Putih'],
+            ]);
+
+        $this->assertArrayNotHasKey('project_summary', $directAuto->json());
+
+        // Explicit mode='auto' detects estimator intent and sanitizes summary & unmatched items
+        $estimatorAuto = $this->actingAs($cashier)
+            ->postJson(route('pos.parse.ai'), [
+                'raw_text' => 'Baiki paip sinki bocor',
+                'mode' => 'auto',
+            ])
+            ->assertOk()
+            ->assertJson([
+                'status' => 'success',
+                'mode' => 'auto',
+                'detected_intent' => 'estimator',
+                'project_summary' => 'Sink repair materials.',
+                'items' => [
+                    ['product_id' => $pipe->id, 'qty' => 2, 'sale_mode' => 'BASE'],
+                ],
+                'unmatched' => ['Solvent Glue'],
+            ]);
+
+        $this->assertStringNotContainsString('<img', (string) $estimatorAuto->json('project_summary'));
     }
 }

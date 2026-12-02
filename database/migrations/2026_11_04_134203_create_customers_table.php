@@ -10,10 +10,10 @@ return new class extends Migration
     {
         // 1. Temporarily disable MySQL's foreign key security lock
         Schema::disableForeignKeyConstraints();
-        
+
         // 2. Safely drop the old table
-        Schema::dropIfExists('customers'); 
-        
+        Schema::dropIfExists('customers');
+
         // 3. Rebuild the fresh table for our Loyalty System
         Schema::create('customers', function (Blueprint $table) {
             $table->id();

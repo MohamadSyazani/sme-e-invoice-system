@@ -3,10 +3,12 @@
 namespace Tests\Feature;
 
 use App\Models\ConsolidatedBatch;
+use App\Models\Customer;
 use App\Models\EinvoiceRequest;
 use App\Models\Order;
 use App\Models\ShopExpense;
 use App\Models\User;
+use App\Models\UserLoginLog;
 use App\Services\EsgMetricsService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
@@ -182,5 +184,131 @@ class EsgMetricsTest extends TestCase
             ->assertSee('RM 1.40')
             ->assertSee('0.032 kg')
             ->assertSee('RM 100.00');
+    }
+
+    public function test_esg_metrics_computes_environmental_social_and_governance_pillars_and_diesel_carbon(): void
+    {
+        $this->assertEqualsWithDelta(3.00, (float) config('esg.diesel_price_rm_per_litre'), 0.001);
+        $this->assertEqualsWithDelta(2.68, (float) config('esg.co2_kg_per_diesel_litre'), 0.001);
+
+        $owner = User::factory()->owner()->create();
+        $cashier = User::factory()->create(['role' => 'CASHIER', 'status' => 'ACTIVE']);
+
+        // Active contractors with credit facility vs archived contractor (must be excluded)
+        Customer::create([
+            'name' => 'Apex Builders Sdn Bhd',
+            'phone' => '012-1112222',
+            'customer_type' => 'CONTRACTOR',
+            'credit_limit' => 10000.00,
+            'current_debt' => 2500.00,
+            'status' => 'ACTIVE',
+        ]);
+        Customer::create([
+            'name' => 'Seremban Civil Works',
+            'phone' => '012-3334444',
+            'customer_type' => 'CONTRACTOR',
+            'credit_limit' => 5000.00,
+            'current_debt' => 1500.00,
+            'status' => 'ACTIVE',
+        ]);
+        Customer::create([
+            'name' => 'Archived Contractor',
+            'phone' => '012-5556666',
+            'customer_type' => 'CONTRACTOR',
+            'credit_limit' => 99999.00,
+            'current_debt' => 88888.00,
+            'status' => 'ARCHIVED',
+        ]);
+
+        // 2 valid paperless orders with LHDN UUIDs (protected on /verify/{uuid}), 1 pending non-paperless, 1 cancelled
+        Order::create([
+            'user_id' => $owner->id,
+            'total_amount' => 150.00,
+            'delivery_type' => 'SITE_DELIVERY',
+            'invoice_type' => 'LHDN_EINVOICE',
+            'lhdn_status' => 'VALID',
+            'lhdn_uuid' => (string) Str::uuid(),
+            'is_paperless' => true,
+        ]);
+        Order::create([
+            'user_id' => $owner->id,
+            'total_amount' => 200.00,
+            'delivery_type' => 'COUNTER_PICKUP',
+            'invoice_type' => 'LHDN_EINVOICE',
+            'lhdn_status' => 'VALIDATED',
+            'lhdn_uuid' => (string) Str::uuid(),
+            'is_paperless' => true,
+        ]);
+        Order::create([
+            'user_id' => $cashier->id,
+            'total_amount' => 30.00,
+            'delivery_type' => 'COUNTER_PICKUP',
+            'invoice_type' => 'STANDARD_RECEIPT',
+            'lhdn_status' => 'PENDING_CONSOLIDATION',
+            'is_paperless' => false,
+        ]);
+        Order::create([
+            'user_id' => $cashier->id,
+            'total_amount' => 500.00,
+            'delivery_type' => 'COUNTER_PICKUP',
+            'invoice_type' => 'LHDN_EINVOICE',
+            'lhdn_status' => 'CANCELLED',
+            'lhdn_uuid' => (string) Str::uuid(),
+            'is_paperless' => true,
+        ]);
+
+        // RM 150 diesel fuel expense -> 150 / 3.00 = 50.00 L -> 50.00 * 2.68 = 134.00 kg CO2e
+        ShopExpense::create([
+            'recorded_by' => $owner->id,
+            'category' => 'TRANSPORT_FUEL',
+            'amount' => 150.00,
+            'expense_date' => now()->toDateString(),
+            'description' => 'Lorry Diesel Refill',
+        ]);
+
+        // Login audit events
+        UserLoginLog::create([
+            'user_id' => $owner->id,
+            'login_at' => now(),
+            'ip_address' => '127.0.0.1',
+            'user_agent' => 'PHPUnit',
+        ]);
+        UserLoginLog::create([
+            'user_id' => $cashier->id,
+            'login_at' => now(),
+            'ip_address' => '127.0.0.2',
+            'user_agent' => 'PHPUnit',
+        ]);
+
+        /** @var EsgMetricsService $esgService */
+        $esgService = app(EsgMetricsService::class);
+        $metrics = $esgService->compute();
+
+        // 2 paperless out of 3 non-cancelled = 66.7%
+        $this->assertEqualsWithDelta(66.7, $metrics['digital_adoption_rate'], 0.1);
+        $this->assertEqualsWithDelta(50.00, $metrics['diesel_litres_estimated'], 0.01);
+        $this->assertEqualsWithDelta(134.00, $metrics['delivery_co2_kg'], 0.01);
+
+        $this->assertSame(2, $metrics['active_credit_contractors_count']);
+        $this->assertEqualsWithDelta(15000.00, $metrics['sme_credit_facility_rm'], 0.01);
+        $this->assertEqualsWithDelta(4000.00, $metrics['sme_credit_utilized_rm'], 0.01);
+        $this->assertSame(2, $metrics['public_pii_masked_verified_count']);
+
+        // 2 valid/consolidated out of 3 non-cancelled = 66.7%
+        $this->assertEqualsWithDelta(66.7, $metrics['lhdn_compliance_rate'], 0.1);
+        $this->assertSame(2, $metrics['login_audit_events_count']);
+        $this->assertTrue($metrics['immutable_records_enforced']);
+
+        $this->actingAs($owner)
+            ->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('E · Environmental')
+            ->assertSee('S · Social')
+            ->assertSee('G · Governance')
+            ->assertSee('Delivery Carbon Footprint Tracking')
+            ->assertSee('134.00 kg CO2e')
+            ->assertSee('50.00 L est. diesel')
+            ->assertSee('RM 15,000.00')
+            ->assertSee('Enforced: Soft-Archive + 72h LHDN Lock');
     }
 }

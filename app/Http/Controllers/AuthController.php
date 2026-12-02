@@ -2,10 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Carbon\Carbon;
 
 class AuthController extends Controller
 {
@@ -26,6 +26,7 @@ class AuthController extends Controller
 
             if ($user->status !== 'ACTIVE') {
                 Auth::logout();
+
                 return back()->withErrors(['username' => 'This account has been deactivated.']);
             }
 
@@ -43,7 +44,7 @@ class AuthController extends Controller
             if ($user->role === 'OWNER') {
                 return redirect()->route('dashboard');
             }
-            
+
             return redirect()->route('pos');
         }
 
@@ -57,6 +58,7 @@ class AuthController extends Controller
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
+
         return redirect()->route('login');
     }
 }

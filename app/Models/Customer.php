@@ -58,6 +58,15 @@ class Customer extends Model
             && ! empty($this->state_code);
     }
 
+    public function getTradeCodeAttribute(): ?string
+    {
+        if ($this->isDefaultWalkIn() || empty($this->id)) {
+            return null;
+        }
+
+        return 'CON-'.str_pad((string) $this->id, 3, '0', STR_PAD_LEFT);
+    }
+
     /**
      * Determine whether this record represents the protected default Walk-In General Public account.
      */

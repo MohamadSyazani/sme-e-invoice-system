@@ -101,6 +101,9 @@
     }
 </style>
 
+<!-- Module Top Tabs -->
+@include('partials.module-tabs', ['module' => 'customers'])
+
 <!-- Header Row -->
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
     <div>
@@ -175,7 +178,7 @@
                     $isTaxReady = $customer->isTaxReady();
                 @endphp
                 <tr class="customer-row {{ ($customer->status ?? 'ACTIVE') === 'ARCHIVED' ? 'opacity-75' : '' }}"
-                    data-search="{{ strtolower($customer->name . ' ' . $customer->phone . ' ' . ($customer->email ?? '') . ' ' . ($customer->lhdn_tin ?? '') . ' ' . ($customer->id_value ?? '')) }}"
+                    data-search="{{ strtolower($customer->name . ' ' . $customer->phone . ' ' . ($customer->trade_code ?? '') . ' ' . ($customer->email ?? '') . ' ' . ($customer->lhdn_tin ?? '') . ' ' . ($customer->id_value ?? '')) }}"
                     data-type="{{ $customer->customer_type }}"
                     data-debt="{{ $hasDebt ? '1' : '0' }}">
                     <td class="ps-3">
@@ -186,6 +189,11 @@
                             <div>
                                 <div class="fw-bold">
                                     {{ $customer->name }}
+                                    @if($customer->trade_code)
+                                        <span class="badge bg-primary-subtle text-primary ms-1" style="font-size: 0.68rem;">
+                                            {{ $customer->trade_code }}
+                                        </span>
+                                    @endif
                                     <span class="soft-pill {{ $isContractor ? 'pill-contractor' : 'pill-walkin' }} ms-1" style="font-size: 0.66rem;">
                                         {{ $customer->customer_type }}
                                     </span>
@@ -242,7 +250,21 @@
                             <i class="bi bi-star-fill"></i> {{ $customer->loyalty_points }} pts
                         </span>
                     </td>
-                    <td class="text-end pe-3">
+                    <td class="text-end pe-3 text-nowrap">
+                        @if($customer->trade_code && isset($tradePassQrMap[$customer->id]))
+                            <button type="button"
+                                    class="btn btn-sm btn-light border text-dark fw-semibold me-1"
+                                    data-name="{{ $customer->name }}"
+                                    data-trade-code="{{ $customer->trade_code }}"
+                                    data-tax-ready="{{ $isTaxReady ? '1' : '0' }}"
+                                    data-phone="{{ $customer->phone }}"
+                                    data-qr="{{ $tradePassQrMap[$customer->id] }}"
+                                    onclick="openTradePassModal(this)"
+                                    title="Open Digital Trade Pass QR">
+                                <i class="bi bi-qr-code text-primary me-1"></i> Trade Pass
+                            </button>
+                        @endif
+
                         <button type="button"
                                 class="btn btn-sm btn-light border text-primary fw-semibold me-1"
                                 data-action="{{ route('customers.update', $customer->id) }}"
@@ -556,6 +578,40 @@
     </div>
 </div>
 
+<!-- Modal 4: Printable Digital Trade Pass -->
+<div class="modal fade" id="tradePassModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 400px;">
+        <div class="modal-content border-0 shadow" style="border-radius: 22px;">
+            <div class="modal-header border-0 pb-0 d-print-none">
+                <h6 class="modal-title fw-bold"><i class="bi bi-qr-code-scan text-primary me-2"></i>Digital Trade Pass</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body p-4 text-center">
+                <div class="p-3 rounded-4 border bg-light mb-3">
+                    <span class="badge bg-primary-subtle text-primary fw-bold px-3 py-2 mb-2" id="trade_pass_code">CON-000</span>
+                    <h5 class="fw-bold text-dark mb-1" id="trade_pass_name">-</h5>
+                    <div class="small text-muted mb-2" id="trade_pass_phone">-</div>
+                    <div class="mb-3">
+                        <span class="badge" id="trade_pass_tax_badge">Tax Ready</span>
+                    </div>
+                    <div class="bg-white p-3 rounded-4 border d-inline-block">
+                        <img id="trade_pass_qr_img" src="" alt="Contractor Trade Pass QR" style="width: 170px; height: 170px; display: block;">
+                    </div>
+                    <small class="text-muted d-block mt-2" style="font-size: 0.74rem;">
+                        Flash this Trade Pass or quote the Trade Code at the POS counter — no need to repeat TIN, BRN, or IC.
+                    </small>
+                </div>
+                <div class="d-flex gap-2 d-print-none">
+                    <button type="button" class="btn btn-light border flex-grow-1" data-bs-dismiss="modal">Close</button>
+                    <button type="button" class="btn btn-primary fw-bold flex-grow-1" onclick="window.print()">
+                        <i class="bi bi-printer-fill me-1"></i> Print Trade Pass
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script>
     let currentCustomerFilter = 'ALL';
 
@@ -624,6 +680,24 @@
         document.getElementById('edit_cust_state').value = btnEl.dataset.state || '';
 
         const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('editCustomerModal'));
+        modal.show();
+    }
+
+    function openTradePassModal(btnEl) {
+        document.getElementById('trade_pass_name').textContent = btnEl.dataset.name || '-';
+        document.getElementById('trade_pass_code').textContent = btnEl.dataset.tradeCode || '-';
+        document.getElementById('trade_pass_phone').textContent = btnEl.dataset.phone || '-';
+
+        const taxBadge = document.getElementById('trade_pass_tax_badge');
+        const isTaxReady = btnEl.dataset.taxReady === '1';
+        taxBadge.className = isTaxReady
+            ? 'badge bg-success-subtle text-success'
+            : 'badge bg-warning-subtle text-warning-emphasis';
+        taxBadge.textContent = isTaxReady ? 'LHDN Tax Ready' : 'Tax Profile Incomplete';
+
+        document.getElementById('trade_pass_qr_img').src = btnEl.dataset.qr || '';
+
+        const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('tradePassModal'));
         modal.show();
     }
 </script>

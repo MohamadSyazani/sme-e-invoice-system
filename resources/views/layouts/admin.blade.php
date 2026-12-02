@@ -43,98 +43,106 @@
             border: 4px solid rgba(255, 255, 255, 0.65);
         }
 
-        /* Slim Icon-Only Left Sidebar Rail */
-        .icon-rail {
-            width: 84px;
+        /* Clean Labelled Left Sidebar */
+        .app-sidebar {
+            width: 236px;
             background-color: var(--surface-white);
             display: flex;
             flex-direction: column;
-            align-items: center;
-            padding: 1.75rem 0;
+            justify-content: space-between;
+            padding: 1.5rem 1rem;
             flex-shrink: 0;
             border-right: 1px solid var(--border-soft);
         }
 
-        .rail-brand {
-            width: 44px;
-            height: 44px;
-            border-radius: 14px;
-            background-color: #F8FAFC;
-            color: var(--text-main);
+        .sidebar-brand {
             display: flex;
             align-items: center;
-            justify-content: center;
-            font-size: 1.25rem;
+            gap: 0.75rem;
+            padding: 0.55rem 0.75rem;
+            border-radius: 16px;
+            background-color: #F8FAFC;
+            color: var(--text-main);
             text-decoration: none;
-            margin-bottom: 2.5rem;
+            margin-bottom: 1.5rem;
             box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
         }
 
-        .rail-nav {
+        .sidebar-brand-icon {
+            width: 36px;
+            height: 36px;
+            border-radius: 11px;
+            background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%);
+            color: #FFFFFF;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.05rem;
+            flex-shrink: 0;
+        }
+
+        .sidebar-heading {
+            font-size: 0.68rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            color: var(--text-muted);
+            padding: 0 0.75rem;
+            margin: 1rem 0 0.45rem;
+        }
+
+        .sidebar-nav {
             list-style: none;
             padding: 0;
             margin: 0;
             display: flex;
             flex-direction: column;
-            gap: 1.15rem;
-            width: 100%;
-            align-items: center;
+            gap: 0.3rem;
         }
 
-        .rail-link {
-            width: 46px;
-            height: 46px;
-            border-radius: 14px;
-            color: var(--text-muted);
+        .sidebar-link {
             display: flex;
             align-items: center;
-            justify-content: center;
-            font-size: 1.2rem;
+            justify-content: space-between;
+            gap: 0.65rem;
+            padding: 0.62rem 0.85rem;
+            border-radius: 13px;
+            color: var(--text-secondary);
+            font-size: 0.86rem;
+            font-weight: 600;
             text-decoration: none;
-            position: relative;
-            transition: all 0.2s ease;
+            transition: all 0.18s ease;
         }
 
-        .rail-link:hover {
+        .sidebar-link-main {
+            display: flex;
+            align-items: center;
+            gap: 0.65rem;
+            min-width: 0;
+        }
+
+        .sidebar-link i {
+            font-size: 1.05rem;
+            flex-shrink: 0;
+        }
+
+        .sidebar-link:hover {
             color: var(--royal-blue);
             background-color: #F8FAFC;
         }
 
-        .rail-link.active {
-            color: var(--text-main);
-            background-color: #F8FAFC;
-            box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+        .sidebar-link.active {
+            color: #FFFFFF;
+            background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%);
+            box-shadow: 0 6px 16px rgba(37, 99, 235, 0.22);
         }
 
-        .rail-link.active::after {
-            content: '';
-            position: absolute;
-            right: -12px;
-            top: 50%;
-            transform: translateY(-50%);
-            width: 5px;
-            height: 5px;
-            border-radius: 50%;
-            background-color: var(--sky-accent);
-        }
-
-        .rail-action-circle {
-            width: 44px;
-            height: 44px;
-            border-radius: 50%;
-            border: 2px dashed var(--sky-accent);
-            color: var(--royal-blue);
+        .sidebar-footer {
+            border-top: 1px solid var(--border-soft);
+            padding-top: 1rem;
             display: flex;
-            align-items: center;
-            justify-content: center;
-            text-decoration: none;
-            margin-bottom: 1.25rem;
-            transition: all 0.2s ease;
-        }
-
-        .rail-action-circle:hover {
-            background-color: var(--sky-soft);
-            color: var(--royal-navy);
+            flex-direction: column;
+            gap: 0.5rem;
         }
 
         /* Soft Floating Cards & Global Overrides */
@@ -224,97 +232,124 @@
 </head>
 <body>
 
+@php
+    $isOwnerUser = Auth::user() && Auth::user()->role === 'OWNER';
+    $sidebarPendingClaims = (int) ($pendingBuyerClaimsCount ?? 0);
+    $ordersModuleActive = request()->routeIs('orders.*')
+        || request()->routeIs('invoice.*')
+        || request()->routeIs('customers.einvoice-requests.*')
+        || request()->routeIs('consolidation.*');
+    $customersModuleActive = request()->routeIs('customers.index')
+        || request()->routeIs('customers.report');
+    $inventoryModuleActive = request()->routeIs('products.*');
+    $settingsModuleActive = request()->routeIs('settings.supplier.*')
+        || request()->routeIs('staff.*');
+@endphp
+
 <div class="app-shell">
-    <!-- Left Icon-Only Sidebar Rail -->
-    <aside class="icon-rail d-none d-md-flex justify-content-between d-print-none">
-        <div class="d-flex flex-column align-items-center w-100">
-            <a href="{{ Auth::user() && Auth::user()->role === 'OWNER' ? route('dashboard') : route('pos') }}" class="rail-brand" title="SME Hardware Hub">
-                <i class="bi bi-grid-fill"></i>
+    <!-- Consolidated Left Navigation Sidebar -->
+    <aside class="app-sidebar d-none d-md-flex d-print-none" aria-label="Primary Sidebar">
+        <div>
+            <a href="{{ $isOwnerUser ? route('dashboard') : route('pos') }}" class="sidebar-brand" title="SME Hardware Hub">
+                <span class="sidebar-brand-icon">
+                    <i class="bi bi-grid-fill"></i>
+                </span>
+                <div class="min-w-0">
+                    <div class="fw-bold text-truncate" style="font-size: 0.88rem;">SME Hardware Hub</div>
+                    <small class="text-muted d-block text-truncate" style="font-size: 0.7rem;">
+                        {{ Auth::user()->name ?? 'Terminal' }} • {{ Auth::user()->role ?? 'STAFF' }}
+                    </small>
+                </div>
             </a>
 
-            <ul class="rail-nav">
-                @if(Auth::user() && Auth::user()->role === 'OWNER')
+            <div class="sidebar-heading">Daily Operations</div>
+            <ul class="sidebar-nav">
+                @if($isOwnerUser)
                 <li>
-                    <a href="{{ route('dashboard') }}" class="rail-link {{ request()->routeIs('dashboard') ? 'active' : '' }}" title="Owner Dashboard">
-                        <i class="bi bi-pie-chart"></i>
+                    <a href="{{ route('dashboard') }}"
+                       class="sidebar-link {{ request()->routeIs('dashboard') ? 'active' : '' }}"
+                       title="Owner Dashboard">
+                        <span class="sidebar-link-main">
+                            <i class="bi bi-speedometer2"></i>
+                            <span>Dashboard</span>
+                        </span>
                     </a>
                 </li>
                 @endif
 
                 <li>
-                    <a href="{{ route('pos') }}" class="rail-link {{ request()->routeIs('pos') ? 'active' : '' }}" title="POS Terminal">
-                        <i class="bi bi-bag-check"></i>
+                    <a href="{{ route('pos') }}"
+                       class="sidebar-link {{ request()->routeIs('pos') ? 'active' : '' }}"
+                       title="POS Counter">
+                        <span class="sidebar-link-main">
+                            <i class="bi bi-shop"></i>
+                            <span>POS Counter</span>
+                        </span>
                     </a>
                 </li>
 
                 <li>
-                    <a href="{{ route('orders.index') }}" class="rail-link {{ request()->routeIs('orders.index') || request()->routeIs('invoice.*') ? 'active' : '' }}" title="Orders & Lorry DO">
-                        <i class="bi bi-receipt"></i>
-                    </a>
-                </li>
-                <li>
-                    <a href="{{ route('orders.report') }}" class="rail-link {{ request()->routeIs('orders.report') ? 'active' : '' }}" title="Daily Issuance Report">
-                        <i class="bi bi-journal-check"></i>
-                    </a>
-                </li>
-
-                <li>
-                    <a href="{{ route('customers.index') }}" class="rail-link {{ request()->routeIs('customers.index') ? 'active' : '' }}" title="Contractors (Hutang)">
-                        <i class="bi bi-person-vcard"></i>
-                    </a>
-                </li>
-                <li>
-                    <a href="{{ route('customers.einvoice-requests.index') }}" class="rail-link {{ request()->routeIs('customers.einvoice-requests.*') ? 'active' : '' }}" title="Self-Service E-Invoice Claims">
-                        <i class="bi bi-inbox"></i>
+                    <a href="{{ route('orders.index') }}"
+                       class="sidebar-link {{ $ordersModuleActive ? 'active' : '' }}"
+                       title="E-Invoices & Orders">
+                        <span class="sidebar-link-main">
+                            <i class="bi bi-receipt"></i>
+                            <span>E-Invoices &amp; Orders</span>
+                        </span>
+                        @if($sidebarPendingClaims > 0)
+                            <span class="badge rounded-pill {{ $ordersModuleActive ? 'bg-white text-primary' : 'bg-warning text-dark' }}">
+                                {{ $sidebarPendingClaims }}
+                            </span>
+                        @endif
                     </a>
                 </li>
 
-                @if(Auth::user() && Auth::user()->role === 'OWNER')
                 <li>
-                    <a href="{{ route('consolidation.index') }}" class="rail-link {{ request()->routeIs('consolidation.*') ? 'active' : '' }}" title="Monthly Consolidation Batcher">
-                        <i class="bi bi-layers"></i>
+                    <a href="{{ route('customers.index') }}"
+                       class="sidebar-link {{ $customersModuleActive ? 'active' : '' }}"
+                       title="Customers & Contractors">
+                        <span class="sidebar-link-main">
+                            <i class="bi bi-people"></i>
+                            <span>Customers</span>
+                        </span>
                     </a>
                 </li>
-                <li>
-                    <a href="{{ route('customers.report') }}" class="rail-link {{ request()->routeIs('customers.report') ? 'active' : '' }}" title="Buyer Tax & Credit Report">
-                        <i class="bi bi-file-earmark-bar-graph"></i>
-                    </a>
-                </li>
-                <li>
-                    <a href="{{ route('products.index') }}" class="rail-link {{ request()->routeIs('products.index') || request()->routeIs('products.create') || request()->routeIs('products.edit') ? 'active' : '' }}" title="Inventory & GRN">
-                        <i class="bi bi-box-seam"></i>
-                    </a>
-                </li>
-                <li>
-                    <a href="{{ route('products.report') }}" class="rail-link {{ request()->routeIs('products.report') ? 'active' : '' }}" title="Inventory Valuation Report">
-                        <i class="bi bi-clipboard-data"></i>
-                    </a>
-                </li>
-                <li>
-                    <a href="{{ route('staff.index') }}" class="rail-link {{ request()->routeIs('staff.index') ? 'active' : '' }}" title="Staff & Cashiers">
-                        <i class="bi bi-person-badge"></i>
-                    </a>
-                </li>
-                <li>
-                    <a href="{{ route('staff.audit') }}" class="rail-link {{ request()->routeIs('staff.audit') ? 'active' : '' }}" title="Security Audit Report">
-                        <i class="bi bi-shield-check"></i>
-                    </a>
-                </li>
-                <li>
-                    <a href="{{ route('settings.supplier.edit') }}" class="rail-link {{ request()->routeIs('settings.supplier.*') ? 'active' : '' }}" title="Supplier E-Invoice Config">
-                        <i class="bi bi-building-gear"></i>
-                    </a>
-                </li>
-                @endif
             </ul>
+
+            @if($isOwnerUser)
+            <div class="sidebar-heading">Admin &amp; Compliance</div>
+            <ul class="sidebar-nav">
+                <li>
+                    <a href="{{ route('products.index') }}"
+                       class="sidebar-link {{ $inventoryModuleActive ? 'active' : '' }}"
+                       title="Inventory & Valuation">
+                        <span class="sidebar-link-main">
+                            <i class="bi bi-box-seam"></i>
+                            <span>Inventory</span>
+                        </span>
+                    </a>
+                </li>
+
+                <li>
+                    <a href="{{ route('settings.supplier.edit') }}"
+                       class="sidebar-link {{ $settingsModuleActive ? 'active' : '' }}"
+                       title="Settings & Staff">
+                        <span class="sidebar-link-main">
+                            <i class="bi bi-sliders"></i>
+                            <span>Settings &amp; Staff</span>
+                        </span>
+                    </a>
+                </li>
+            </ul>
+            @endif
         </div>
 
-        <div class="d-flex flex-column align-items-center">
-            <a href="{{ route('pos') }}" class="rail-action-circle" title="New POS Sale">
-                <i class="bi bi-plus-lg"></i>
+        <div class="sidebar-footer">
+            <a href="{{ route('pos') }}" class="btn btn-sm btn-light border text-primary fw-semibold w-100" title="New POS Sale">
+                <i class="bi bi-plus-lg me-1"></i> New POS Sale
             </a>
-            <button type="button" class="rail-link border-0 bg-transparent text-muted" title="Sign Out" data-bs-toggle="modal" data-bs-target="#logoutConfirmModal">
-                <i class="bi bi-box-arrow-right"></i>
+            <button type="button" class="btn btn-sm btn-light border text-danger fw-semibold w-100" title="Sign Out" data-bs-toggle="modal" data-bs-target="#logoutConfirmModal">
+                <i class="bi bi-box-arrow-right me-1"></i> Sign Out
             </button>
         </div>
     </aside>
@@ -324,7 +359,7 @@
         <!-- Mobile Top Bar -->
         <div class="d-flex d-md-none justify-content-between align-items-center bg-white p-3 border-bottom d-print-none">
             <span class="fw-bold"><i class="bi bi-grid-fill text-primary me-2"></i>Hardware Hub</span>
-            <button class="btn btn-sm btn-light border" data-bs-toggle="offcanvas" data-bs-target="#mobileMenu">
+            <button class="btn btn-sm btn-light border" data-bs-toggle="offcanvas" data-bs-target="#mobileMenu" title="Open Navigation Menu">
                 <i class="bi bi-list fs-5"></i>
             </button>
         </div>
@@ -342,25 +377,52 @@
         <button type="button" class="btn-close" data-bs-dismiss="offcanvas"></button>
     </div>
     <div class="offcanvas-body d-flex flex-column justify-content-between">
-        <ul class="nav flex-column gap-2">
-            @if(Auth::user() && Auth::user()->role === 'OWNER')
-            <li class="nav-item"><a href="{{ route('dashboard') }}" class="nav-link text-dark fw-semibold"><i class="bi bi-pie-chart me-2"></i>Dashboard</a></li>
+        <div>
+            <div class="sidebar-heading mt-0">Daily Operations</div>
+            <ul class="nav flex-column gap-1 mb-3">
+                @if($isOwnerUser)
+                <li class="nav-item">
+                    <a href="{{ route('dashboard') }}" class="nav-link text-dark fw-semibold {{ request()->routeIs('dashboard') ? 'bg-light rounded-3 text-primary' : '' }}">
+                        <i class="bi bi-speedometer2 me-2"></i>Dashboard
+                    </a>
+                </li>
+                @endif
+                <li class="nav-item">
+                    <a href="{{ route('pos') }}" class="nav-link text-dark fw-semibold {{ request()->routeIs('pos') ? 'bg-light rounded-3 text-primary' : '' }}">
+                        <i class="bi bi-shop me-2"></i>POS Counter
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a href="{{ route('orders.index') }}" class="nav-link text-dark fw-semibold {{ $ordersModuleActive ? 'bg-light rounded-3 text-primary' : '' }}">
+                        <i class="bi bi-receipt me-2"></i>E-Invoices &amp; Orders
+                        @if($sidebarPendingClaims > 0)
+                            <span class="badge rounded-pill bg-warning text-dark ms-1">{{ $sidebarPendingClaims }}</span>
+                        @endif
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a href="{{ route('customers.index') }}" class="nav-link text-dark fw-semibold {{ $customersModuleActive ? 'bg-light rounded-3 text-primary' : '' }}">
+                        <i class="bi bi-people me-2"></i>Customers
+                    </a>
+                </li>
+            </ul>
+
+            @if($isOwnerUser)
+            <div class="sidebar-heading">Admin &amp; Compliance</div>
+            <ul class="nav flex-column gap-1">
+                <li class="nav-item">
+                    <a href="{{ route('products.index') }}" class="nav-link text-dark fw-semibold {{ $inventoryModuleActive ? 'bg-light rounded-3 text-primary' : '' }}">
+                        <i class="bi bi-box-seam me-2"></i>Inventory
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a href="{{ route('settings.supplier.edit') }}" class="nav-link text-dark fw-semibold {{ $settingsModuleActive ? 'bg-light rounded-3 text-primary' : '' }}">
+                        <i class="bi bi-sliders me-2"></i>Settings &amp; Staff
+                    </a>
+                </li>
+            </ul>
             @endif
-            <li class="nav-item"><a href="{{ route('pos') }}" class="nav-link text-dark fw-semibold"><i class="bi bi-bag-check me-2"></i>POS Terminal</a></li>
-            <li class="nav-item"><a href="{{ route('orders.index') }}" class="nav-link text-dark fw-semibold"><i class="bi bi-receipt me-2"></i>Orders & Lorry DO</a></li>
-            <li class="nav-item"><a href="{{ route('orders.report') }}" class="nav-link text-dark fw-semibold"><i class="bi bi-journal-check me-2"></i>Daily Issuance Report</a></li>
-            <li class="nav-item"><a href="{{ route('customers.index') }}" class="nav-link text-dark fw-semibold"><i class="bi bi-person-vcard me-2"></i>Contractors</a></li>
-            <li class="nav-item"><a href="{{ route('customers.einvoice-requests.index') }}" class="nav-link text-dark fw-semibold"><i class="bi bi-inbox me-2"></i>Self-Service Claims</a></li>
-            @if(Auth::user() && Auth::user()->role === 'OWNER')
-            <li class="nav-item"><a href="{{ route('consolidation.index') }}" class="nav-link text-dark fw-semibold"><i class="bi bi-layers me-2"></i>Monthly Consolidation</a></li>
-            <li class="nav-item"><a href="{{ route('customers.report') }}" class="nav-link text-dark fw-semibold"><i class="bi bi-file-earmark-bar-graph me-2"></i>Buyer Compliance</a></li>
-            <li class="nav-item"><a href="{{ route('products.index') }}" class="nav-link text-dark fw-semibold"><i class="bi bi-box-seam me-2"></i>Inventory</a></li>
-            <li class="nav-item"><a href="{{ route('products.report') }}" class="nav-link text-dark fw-semibold"><i class="bi bi-clipboard-data me-2"></i>Inventory Valuation</a></li>
-            <li class="nav-item"><a href="{{ route('staff.index') }}" class="nav-link text-dark fw-semibold"><i class="bi bi-person-badge me-2"></i>Staff & Cashiers</a></li>
-            <li class="nav-item"><a href="{{ route('staff.audit') }}" class="nav-link text-dark fw-semibold"><i class="bi bi-shield-check me-2"></i>Security Audit</a></li>
-            <li class="nav-item"><a href="{{ route('settings.supplier.edit') }}" class="nav-link text-dark fw-semibold"><i class="bi bi-building-gear me-2"></i>Supplier Config</a></li>
-            @endif
-        </ul>
+        </div>
 
         <div class="border-top pt-3">
             <button type="button" class="btn btn-light border text-danger w-100 fw-semibold" data-bs-toggle="modal" data-bs-target="#logoutConfirmModal">

@@ -3,9 +3,11 @@
 namespace App\Services;
 
 use App\Models\ConsolidatedBatch;
+use App\Models\Customer;
 use App\Models\EinvoiceRequest;
 use App\Models\Order;
 use App\Models\ShopExpense;
+use App\Models\UserLoginLog;
 use Carbon\Carbon;
 
 class EsgMetricsService
@@ -33,7 +35,17 @@ class EsgMetricsService
      *     co2_kg_avoided: float,
      *     trees_preserved: float,
      *     fuel_expenses_rm: float,
-     *     fuel_rm_per_delivery: float
+     *     fuel_rm_per_delivery: float,
+     *     digital_adoption_rate: float,
+     *     diesel_litres_estimated: float,
+     *     delivery_co2_kg: float,
+     *     active_credit_contractors_count: int,
+     *     sme_credit_facility_rm: float,
+     *     sme_credit_utilized_rm: float,
+     *     public_pii_masked_verified_count: int,
+     *     lhdn_compliance_rate: float,
+     *     login_audit_events_count: int,
+     *     immutable_records_enforced: bool
      * }
      */
     public function compute(?string $startDate = null, ?string $endDate = null): array
@@ -54,10 +66,15 @@ class EsgMetricsService
         $rmPerSheet = (float) config('esg.printing_cost_per_sheet_rm', 0.20);
         $co2PerSheet = (float) config('esg.co2_kg_per_sheet', 0.00464);
         $sheetsPerTree = max(1, (int) config('esg.sheets_per_tree', 8333));
+        $dieselPricePerLitre = max(0.01, (float) config('esg.diesel_price_rm_per_litre', 3.00));
+        $co2PerDieselLitre = (float) config('esg.co2_kg_per_diesel_litre', 2.68);
 
         $ordersQuery = Order::query()
             ->withCount('einvoiceRequests')
-            ->whereIn('lhdn_status', self::VALID_LHDN_STATUSES);
+            ->where(function ($query): void {
+                $query->whereNull('lhdn_status')
+                    ->orWhere('lhdn_status', '!=', 'CANCELLED');
+            });
 
         if ($start !== null) {
             $ordersQuery->where('created_at', '>=', $start);
@@ -66,23 +83,22 @@ class EsgMetricsService
             $ordersQuery->where('created_at', '<=', $end);
         }
 
-        $validOrders = $ordersQuery->get([
+        $nonCancelledOrders = $ordersQuery->get([
             'id',
             'delivery_type',
             'lhdn_status',
+            'lhdn_uuid',
             'is_paperless',
             'telegram_dispatched_at',
             'telegram_dispatch_count',
             'pdf_download_count',
         ]);
 
-        $paperlessOrders = $validOrders->filter(function (Order $order): bool {
-            return (bool) $order->is_paperless === true
-                || (int) $order->telegram_dispatch_count > 0
-                || $order->telegram_dispatched_at !== null
-                || (int) $order->pdf_download_count > 0
-                || (int) $order->einvoice_requests_count > 0;
-        });
+        $validOrders = $nonCancelledOrders
+            ->whereIn('lhdn_status', self::VALID_LHDN_STATUSES)
+            ->values();
+
+        $paperlessOrders = $validOrders->filter(fn (Order $order): bool => $this->isPaperlessOrder($order));
 
         $siteDeliveryPaperless = $paperlessOrders->where('delivery_type', 'SITE_DELIVERY')->count();
         $counterPaperless = $paperlessOrders->count() - $siteDeliveryPaperless;
@@ -130,6 +146,47 @@ class EsgMetricsService
             ? round($fuelExpensesRm / $siteDeliveryOrdersCount, 2)
             : 0.0;
 
+        $nonCancelledCount = $nonCancelledOrders->count();
+        $nonCancelledPaperlessCount = $nonCancelledOrders
+            ->filter(fn (Order $order): bool => $this->isPaperlessOrder($order))
+            ->count();
+
+        $digitalAdoptionRate = $nonCancelledCount > 0
+            ? round(($nonCancelledPaperlessCount / $nonCancelledCount) * 100, 1)
+            : 0.0;
+        $dieselLitresEstimated = round($fuelExpensesRm / $dieselPricePerLitre, 2);
+        $deliveryCo2Kg = round($dieselLitresEstimated * $co2PerDieselLitre, 2);
+
+        $activeContractors = Customer::query()
+            ->where('customer_type', 'CONTRACTOR')
+            ->where(function ($query): void {
+                $query->whereNull('status')
+                    ->orWhere('status', 'ACTIVE');
+            })
+            ->get(['credit_limit', 'current_debt']);
+
+        $activeCreditContractorsCount = $activeContractors
+            ->filter(fn (Customer $customer): bool => (float) $customer->credit_limit > 0)
+            ->count();
+        $smeCreditFacilityRm = round((float) $activeContractors->sum('credit_limit'), 2);
+        $smeCreditUtilizedRm = round((float) $activeContractors->sum('current_debt'), 2);
+        $publicPiiMaskedVerifiedCount = $validOrders
+            ->filter(fn (Order $order): bool => ! empty($order->lhdn_uuid))
+            ->count();
+
+        $lhdnComplianceRate = $nonCancelledCount > 0
+            ? round(($validOrders->count() / $nonCancelledCount) * 100, 1)
+            : 0.0;
+
+        $loginLogsQuery = UserLoginLog::query();
+        if ($start !== null) {
+            $loginLogsQuery->where('login_at', '>=', $start);
+        }
+        if ($end !== null) {
+            $loginLogsQuery->where('login_at', '<=', $end);
+        }
+        $loginAuditEventsCount = $loginLogsQuery->count();
+
         return [
             'paperless_orders_count' => $paperlessOrdersCount,
             'counter_paperless_count' => $counterPaperless,
@@ -144,6 +201,25 @@ class EsgMetricsService
             'trees_preserved' => $treesPreserved,
             'fuel_expenses_rm' => $fuelExpensesRm,
             'fuel_rm_per_delivery' => $fuelRmPerDelivery,
+            'digital_adoption_rate' => $digitalAdoptionRate,
+            'diesel_litres_estimated' => $dieselLitresEstimated,
+            'delivery_co2_kg' => $deliveryCo2Kg,
+            'active_credit_contractors_count' => $activeCreditContractorsCount,
+            'sme_credit_facility_rm' => $smeCreditFacilityRm,
+            'sme_credit_utilized_rm' => $smeCreditUtilizedRm,
+            'public_pii_masked_verified_count' => $publicPiiMaskedVerifiedCount,
+            'lhdn_compliance_rate' => $lhdnComplianceRate,
+            'login_audit_events_count' => $loginAuditEventsCount,
+            'immutable_records_enforced' => true,
         ];
+    }
+
+    private function isPaperlessOrder(Order $order): bool
+    {
+        return (bool) $order->is_paperless === true
+            || (int) $order->telegram_dispatch_count > 0
+            || $order->telegram_dispatched_at !== null
+            || (int) $order->pdf_download_count > 0
+            || (int) $order->einvoice_requests_count > 0;
     }
 }

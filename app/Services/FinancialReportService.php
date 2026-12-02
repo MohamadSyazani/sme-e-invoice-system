@@ -40,21 +40,21 @@ class FinancialReportService
      *     net_profit: float,
      *     eligible_order_count: int,
      *     monthly_series: array{months: array<int, string>, labels: array<int, string>, revenue: array<int, float>, cogs: array<int, float>, opex: array<int, float>},
-     *     category_series: array{labels: array<int, string>, values: array<int, float>}
+     *     category_series: array{labels: array<int, string>, values: array<int, float>},
+     *     lhdn_compliance: array{
+     *         total_non_cancelled: int,
+     *         compliant_count: int,
+     *         compliance_rate_pct: float,
+     *         cancelled_count: int,
+     *         invalid_count: int,
+     *         draft_count: int,
+     *         buckets: array<int, array{key: string, label: string, count: int, amount: float, pct: float, color: string}>
+     *     }
      * }
      */
     public function summarize(?string $startDate = null, ?string $endDate = null): array
     {
-        $start = $startDate !== null && $startDate !== ''
-            ? Carbon::parse($startDate)->startOfDay()
-            : null;
-        $end = $endDate !== null && $endDate !== ''
-            ? Carbon::parse($endDate)->endOfDay()
-            : null;
-
-        if ($start !== null && $end !== null && $start->greaterThan($end)) {
-            [$start, $end] = [$end->copy()->startOfDay(), $start->copy()->endOfDay()];
-        }
+        [$start, $end] = $this->parseDateWindow($startDate, $endDate);
 
         $ordersQuery = Order::query()
             ->where(function ($query): void {
@@ -145,7 +145,116 @@ class FinancialReportService
             'eligible_order_count' => $eligibleOrders->count(),
             'monthly_series' => $this->buildMonthlySeries($end),
             'category_series' => $this->buildCategorySeries($start, $end),
+            'lhdn_compliance' => $this->buildLhdnComplianceSeries($start, $end),
         ];
+    }
+
+    /**
+     * Compute category-level Sales, COGS, Gross Profit, and Gross Margin % breakdown.
+     *
+     * @return array{
+     *     rows: array<int, array{category: string, units_sold: int, revenue: float, cogs: float, gross_profit: float, gross_margin_pct: float, revenue_share_pct: float}>,
+     *     total_revenue: float,
+     *     total_cogs: float,
+     *     total_gross_profit: float,
+     *     overall_margin_pct: float
+     * }
+     */
+    public function categoryMarginBreakdown(?string $startDate = null, ?string $endDate = null): array
+    {
+        [$start, $end] = $this->parseDateWindow($startDate, $endDate);
+
+        $query = DB::table('order_items')
+            ->join('orders', 'order_items.order_id', '=', 'orders.id')
+            ->leftJoin('products', 'order_items.product_id', '=', 'products.id')
+            ->where(function ($q): void {
+                $q->whereNull('orders.lhdn_status')
+                    ->orWhereNotIn('orders.lhdn_status', self::EXCLUDED_LHDN_STATUSES);
+            })
+            ->where(function ($q): void {
+                $q->whereNull('orders.document_type_code')
+                    ->orWhere('orders.document_type_code', '01');
+            });
+
+        $this->applyDateRange($query, 'orders.created_at', $start, $end);
+
+        $rows = $query->get([
+            'products.category',
+            'order_items.subtotal',
+            'order_items.quantity',
+            'order_items.recorded_cost_price',
+        ]);
+
+        $grouped = [];
+        foreach ($rows as $row) {
+            $category = trim((string) ($row->category ?? ''));
+            $category = $category !== '' ? $category : 'Uncategorized';
+
+            if (! array_key_exists($category, $grouped)) {
+                $grouped[$category] = [
+                    'units_sold' => 0,
+                    'revenue' => 0.0,
+                    'cogs' => 0.0,
+                ];
+            }
+
+            $grouped[$category]['units_sold'] += (int) $row->quantity;
+            $grouped[$category]['revenue'] += (float) $row->subtotal;
+            $grouped[$category]['cogs'] += ((float) $row->quantity) * ((float) $row->recorded_cost_price);
+        }
+
+        uasort($grouped, static fn (array $a, array $b): int => $b['revenue'] <=> $a['revenue']);
+
+        $totalRevenue = round((float) array_sum(array_column($grouped, 'revenue')), 2);
+        $totalCogs = round((float) array_sum(array_column($grouped, 'cogs')), 2);
+        $totalGrossProfit = round($totalRevenue - $totalCogs, 2);
+        $overallMarginPct = $totalRevenue > 0 ? round(($totalGrossProfit / $totalRevenue) * 100, 1) : 0.0;
+
+        $breakdownRows = [];
+        foreach ($grouped as $category => $metrics) {
+            $revenue = round($metrics['revenue'], 2);
+            $cogs = round($metrics['cogs'], 2);
+            $grossProfit = round($revenue - $cogs, 2);
+            $grossMarginPct = $revenue > 0 ? round(($grossProfit / $revenue) * 100, 1) : 0.0;
+            $revenueSharePct = $totalRevenue > 0 ? round(($revenue / $totalRevenue) * 100, 1) : 0.0;
+
+            $breakdownRows[] = [
+                'category' => $category,
+                'units_sold' => (int) $metrics['units_sold'],
+                'revenue' => $revenue,
+                'cogs' => $cogs,
+                'gross_profit' => $grossProfit,
+                'gross_margin_pct' => $grossMarginPct,
+                'revenue_share_pct' => $revenueSharePct,
+            ];
+        }
+
+        return [
+            'rows' => $breakdownRows,
+            'total_revenue' => $totalRevenue,
+            'total_cogs' => $totalCogs,
+            'total_gross_profit' => $totalGrossProfit,
+            'overall_margin_pct' => $overallMarginPct,
+        ];
+    }
+
+    /**
+     * @return array{0: ?Carbon, 1: ?Carbon}
+     */
+    private function parseDateWindow(?string $startDate, ?string $endDate): array
+    {
+        $start = $startDate !== null && $startDate !== ''
+            ? Carbon::parse($startDate)->startOfDay()
+            : null;
+        $end = $endDate !== null && $endDate !== ''
+            ? Carbon::parse($endDate)->endOfDay()
+            : null;
+
+        if ($start !== null && $end !== null && $start->greaterThan($end)) {
+            [$start, $end] = [$end->copy()->startOfDay(), $start->copy()->endOfDay()];
+        }
+
+        return [$start, $end];
     }
 
     private function resolveSign(?string $documentTypeCode): int
@@ -290,6 +399,110 @@ class FinancialReportService
         return [
             'labels' => array_keys($top),
             'values' => array_map(fn (float $val): float => round($val, 2), array_values($top)),
+        ];
+    }
+
+    /**
+     * Build LHDN E-Invoice compliance breakdown across non-cancelled documents.
+     *
+     * @return array{
+     *     total_non_cancelled: int,
+     *     compliant_count: int,
+     *     compliance_rate_pct: float,
+     *     cancelled_count: int,
+     *     invalid_count: int,
+     *     draft_count: int,
+     *     buckets: array<int, array{key: string, label: string, count: int, amount: float, pct: float, color: string}>
+     * }
+     */
+    private function buildLhdnComplianceSeries(?Carbon $start, ?Carbon $end): array
+    {
+        $query = Order::query();
+        $this->applyDateRange($query, 'created_at', $start, $end);
+
+        $orders = $query->get(['lhdn_status', 'total_amount']);
+
+        $counts = [
+            'validated' => 0,
+            'consolidated' => 0,
+            'pending_consolidation' => 0,
+            'invalid_draft' => 0,
+        ];
+        $amounts = [
+            'validated' => 0.0,
+            'consolidated' => 0.0,
+            'pending_consolidation' => 0.0,
+            'invalid_draft' => 0.0,
+        ];
+
+        $cancelledCount = 0;
+        $invalidCount = 0;
+        $draftCount = 0;
+
+        foreach ($orders as $order) {
+            $status = strtoupper((string) ($order->lhdn_status ?? ''));
+            $amount = (float) $order->total_amount;
+
+            if ($status === 'CANCELLED') {
+                $cancelledCount++;
+
+                continue;
+            }
+
+            if (in_array($status, ['VALID', 'VALIDATED'], true)) {
+                $counts['validated']++;
+                $amounts['validated'] += $amount;
+            } elseif ($status === 'CONSOLIDATED') {
+                $counts['consolidated']++;
+                $amounts['consolidated'] += $amount;
+            } elseif ($status === 'PENDING_CONSOLIDATION') {
+                $counts['pending_consolidation']++;
+                $amounts['pending_consolidation'] += $amount;
+            } else {
+                $counts['invalid_draft']++;
+                $amounts['invalid_draft'] += $amount;
+                if ($status === 'INVALID') {
+                    $invalidCount++;
+                } elseif ($status === 'DRAFT') {
+                    $draftCount++;
+                }
+            }
+        }
+
+        $totalNonCancelled = array_sum($counts);
+        $compliantCount = $counts['validated'] + $counts['consolidated'];
+        $complianceRatePct = $totalNonCancelled > 0
+            ? round(($compliantCount / $totalNonCancelled) * 100, 1)
+            : 0.0;
+
+        $meta = [
+            'validated' => ['label' => 'Validated', 'color' => '#10B981'],
+            'consolidated' => ['label' => 'Consolidated', 'color' => '#2563EB'],
+            'pending_consolidation' => ['label' => 'Pending Consolidation', 'color' => '#F59E0B'],
+            'invalid_draft' => ['label' => 'Invalid / Draft', 'color' => '#EF4444'],
+        ];
+
+        $buckets = [];
+        foreach ($meta as $key => $info) {
+            $count = $counts[$key];
+            $buckets[] = [
+                'key' => $key,
+                'label' => $info['label'],
+                'count' => $count,
+                'amount' => round($amounts[$key], 2),
+                'pct' => $totalNonCancelled > 0 ? round(($count / $totalNonCancelled) * 100, 1) : 0.0,
+                'color' => $info['color'],
+            ];
+        }
+
+        return [
+            'total_non_cancelled' => $totalNonCancelled,
+            'compliant_count' => $compliantCount,
+            'compliance_rate_pct' => $complianceRatePct,
+            'cancelled_count' => $cancelledCount,
+            'invalid_count' => $invalidCount,
+            'draft_count' => $draftCount,
+            'buckets' => $buckets,
         ];
     }
 }

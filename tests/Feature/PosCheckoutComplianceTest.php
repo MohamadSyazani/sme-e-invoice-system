@@ -159,4 +159,34 @@ class PosCheckoutComplianceTest extends TestCase
         $this->assertStringContainsString('DRAFT', $csv);
         $this->assertStringContainsString('CANCELLED', $csv);
     }
+
+    public function test_pos_renders_unified_smart_ai_and_anonymous_walkin_buyer_flow(): void
+    {
+        $cashier = User::factory()->create(['role' => 'CASHIER', 'status' => 'ACTIVE']);
+
+        $contractor = Customer::create([
+            'name' => 'Syarikat Seri Maju',
+            'phone' => '019-5554321',
+            'customer_type' => 'CONTRACTOR',
+            'credit_limit' => 5000.00,
+            'current_debt' => 250.00,
+            'loyalty_points' => 120,
+            'status' => 'ACTIVE',
+        ]);
+
+        $response = $this->actingAs($cashier)
+            ->get(route('pos'))
+            ->assertOk();
+
+        $response->assertSee('Smart AI Assistant')
+            ->assertSee('5 beg simen, 2 paip PVC')
+            ->assertSee('Baiki paip sinki bocor dan cat bilik')
+            ->assertSee('Walk-In Sale (No ID Needed)')
+            ->assertSee('+ Link Member / Contractor')
+            ->assertSee('Need an e-Invoice? Walk-in buyers can scan the receipt QR later.')
+            ->assertSee('memberSearchModal', false)
+            ->assertSee('Not sold in this store / currently out of stock', false)
+            ->assertSee($contractor->trade_code)
+            ->assertDontSee('id="customer_select"', false);
+    }
 }

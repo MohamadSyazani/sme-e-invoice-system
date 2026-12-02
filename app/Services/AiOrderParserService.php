@@ -20,15 +20,16 @@ class AiOrderParserService
      *     status: string,
      *     http_status: int,
      *     mode?: string,
+     *     detected_intent?: string,
      *     project_summary?: string,
      *     items?: array<int, array{product_id: int, qty: int, sale_mode: string}>,
      *     unmatched?: array<int, string>,
      *     message?: string
      * }
      */
-    public function parse(string $rawText, string $mode = 'direct'): array
+    public function parse(string $rawText, string $mode = 'auto'): array
     {
-        $resolvedMode = $mode === 'estimator' ? 'estimator' : 'direct';
+        $resolvedMode = in_array($mode, ['auto', 'direct', 'estimator'], true) ? $mode : 'auto';
 
         $apiKey = trim((string) config('services.groq.api_key', ''));
         if ($apiKey === '') {
@@ -69,7 +70,7 @@ class AiOrderParserService
                         ['role' => 'system', 'content' => $systemPrompt],
                         ['role' => 'user', 'content' => $rawText],
                     ],
-                    'temperature' => $resolvedMode === 'estimator' ? 0.2 : 0.0,
+                    'temperature' => $resolvedMode === 'direct' ? 0.0 : 0.2,
                     'max_tokens' => 2048,
                     'response_format' => ['type' => 'json_object'],
                 ]);
@@ -135,15 +136,22 @@ class AiOrderParserService
                 ))
                 : [];
 
+            $detectedIntent = match ($resolvedMode) {
+                'direct' => 'direct',
+                'estimator' => 'estimator',
+                default => $this->resolveAutoIntent($parsedData),
+            };
+
             $payload = [
                 'status' => 'success',
                 'http_status' => 200,
                 'mode' => $resolvedMode,
+                'detected_intent' => $detectedIntent,
                 'items' => $items,
                 'unmatched' => $unmatched,
             ];
 
-            if ($resolvedMode === 'estimator') {
+            if ($detectedIntent === 'estimator') {
                 $summary = trim(strip_tags((string) ($parsedData['project_summary'] ?? 'Recommended hardware bundle from active catalog.')));
                 $payload['project_summary'] = $summary !== ''
                     ? $summary
@@ -165,8 +173,40 @@ class AiOrderParserService
         }
     }
 
+    private function resolveAutoIntent(array $parsedData): string
+    {
+        $rawIntent = strtolower(trim((string) ($parsedData['detected_intent'] ?? '')));
+        if (in_array($rawIntent, ['direct', 'estimator'], true)) {
+            return $rawIntent;
+        }
+
+        $summary = trim(strip_tags((string) ($parsedData['project_summary'] ?? '')));
+
+        return $summary !== '' ? 'estimator' : 'direct';
+    }
+
     private function buildSystemPrompt(string $mode, string $catalogJson): string
     {
+        if ($mode === 'auto') {
+            return "
+            You are a smart Malaysian hardware store POS AI Assistant.
+            Automatically detect whether the user typed:
+            - 'direct': a shopping list / contractor order of specific items and quantities (e.g. '5 beg simen, 10 paip PVC').
+            - 'estimator': a repair, plumbing, electrical, painting, or renovation problem/job description (e.g. 'baiki paip sinki bocor dan cat bilik').
+
+            STRICT SMART ASSISTANT RULES:
+            1. Respond ONLY with a valid JSON object:
+               - If 'direct': { \"status\": \"success\", \"detected_intent\": \"direct\", \"items\": [ { \"product_id\": 1, \"qty\": 10, \"sale_mode\": \"BASE\" } ], \"unmatched\": [\"missing item\"] }
+               - If 'estimator': { \"status\": \"success\", \"detected_intent\": \"estimator\", \"project_summary\": \"Brief 1-2 sentence plain-text bill-of-materials explanation\", \"items\": [ { \"product_id\": 1, \"qty\": 2, \"sale_mode\": \"BASE\" } ], \"unmatched\": [\"missing material name\"] }
+            2. CATALOG-ONLY PRODUCT IDS: Every \"product_id\" MUST exist verbatim in the Catalog below. Never invent IDs or substitute a wrong tool/material.
+            3. DIRECT MODE EXACTNESS: For 'direct' requests, match only the exact product type (Malay-to-English allowed: simen=cement, bata=brick, besi=steel/rebar, paku=nail, dawai=wire, cat=paint, paip=pipe, gam=glue/solvent, playar=pliers, spanar=wrench/spanner, skru=screw). Put missing items in \"unmatched\".
+            4. ESTIMATOR MODE BUNDLES: For 'estimator' jobs, recommend practical hardware items from the catalog with realistic quantities and put essential missing items in \"unmatched\". Keep \"project_summary\" plain text (no HTML).
+            5. BULK VS BASE: Set \"sale_mode\" to \"BULK\" only when bulk is requested/warranted AND the product has a non-null \"bulk_unit_type\"; otherwise use \"BASE\".
+
+            Catalog: {$catalogJson}
+            ";
+        }
+
         if ($mode === 'estimator') {
             return "
             You are an expert Malaysian hardware store AI Project Estimator.

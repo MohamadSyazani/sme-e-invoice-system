@@ -53,7 +53,7 @@ return new class extends Migration
                 'invoice_type',
                 'lhdn_status',
                 'lhdn_uin',
-                'raw_ai_prompt'
+                'raw_ai_prompt',
             ]);
         });
 

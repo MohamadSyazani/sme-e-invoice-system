@@ -6,9 +6,9 @@ use App\Models\ConsolidatedBatch;
 use App\Models\Order;
 use App\Models\SupplierProfile;
 use Carbon\Carbon;
+use DomainException;
 use DOMDocument;
 use DOMElement;
-use DomainException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
@@ -27,6 +27,72 @@ class ConsolidatedEinvoiceService
             ->with(['customer', 'user'])
             ->orderBy('created_at', 'asc')
             ->get();
+    }
+
+    /**
+     * Compute the LHDN 7-day monthly consolidation deadline status in Asia/Kuala_Lumpur time.
+     *
+     * @return array{
+     *     period: string,
+     *     period_label: string,
+     *     deadline_date: string,
+     *     deadline_label: string,
+     *     status: string,
+     *     days_remaining: int,
+     *     days_overdue: int,
+     *     badge_label: string,
+     *     tone: string
+     * }
+     */
+    public function getDeadlineStatus(string $period, ?Carbon $now = null): array
+    {
+        $this->assertValidPeriod($period);
+
+        $nowMyt = ($now ? $now->copy() : Carbon::now('Asia/Kuala_Lumpur'))
+            ->setTimezone('Asia/Kuala_Lumpur');
+        $periodStart = Carbon::createFromFormat('Y-m', $period, 'Asia/Kuala_Lumpur')->startOfMonth();
+        $deadlineDate = $periodStart->copy()->addMonth()->day(7)->endOfDay();
+
+        $daysDiff = (int) $nowMyt->copy()->startOfDay()->diffInDays($deadlineDate->copy()->startOfDay(), false);
+
+        if ($daysDiff < 0) {
+            $overdueDays = abs($daysDiff);
+            $status = 'OVERDUE';
+            $daysRemaining = 0;
+            $daysOverdue = $overdueDays;
+            $tone = 'danger';
+            $badgeLabel = 'Overdue by '.$overdueDays.($overdueDays === 1 ? ' day' : ' days');
+        } elseif ($daysDiff === 0) {
+            $status = 'DUE_TODAY';
+            $daysRemaining = 0;
+            $daysOverdue = 0;
+            $tone = 'danger';
+            $badgeLabel = 'Due Today (Day 7)';
+        } elseif ($daysDiff <= 7) {
+            $status = 'DUE_SOON';
+            $daysRemaining = $daysDiff;
+            $daysOverdue = 0;
+            $tone = 'warning';
+            $badgeLabel = $daysDiff.($daysDiff === 1 ? ' day' : ' days').' remaining';
+        } else {
+            $status = 'UPCOMING';
+            $daysRemaining = $daysDiff;
+            $daysOverdue = 0;
+            $tone = 'info';
+            $badgeLabel = $daysDiff.' days remaining';
+        }
+
+        return [
+            'period' => $period,
+            'period_label' => $periodStart->format('F Y'),
+            'deadline_date' => $deadlineDate->toDateString(),
+            'deadline_label' => $deadlineDate->format('d M Y'),
+            'status' => $status,
+            'days_remaining' => $daysRemaining,
+            'days_overdue' => $daysOverdue,
+            'badge_label' => $badgeLabel,
+            'tone' => $tone,
+        ];
     }
 
     /**

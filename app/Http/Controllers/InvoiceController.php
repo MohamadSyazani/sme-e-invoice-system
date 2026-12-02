@@ -21,7 +21,7 @@ class InvoiceController extends Controller
     public function index(Request $request)
     {
         $statusFilter = strtoupper((string) $request->query('status', 'ALL'));
-        $allowed = ['ALL', 'VALID', 'INVALID', 'DRAFT', 'PENDING_CONSOLIDATION', 'CONSOLIDATED', 'CANCELLED'];
+        $allowed = ['ALL', 'VALID', 'INVALID', 'DRAFT', 'NEEDS_ACTION', 'PENDING_CONSOLIDATION', 'CONSOLIDATED', 'CANCELLED'];
         if (! in_array($statusFilter, $allowed, true)) {
             $statusFilter = 'ALL';
         }
@@ -30,6 +30,8 @@ class InvoiceController extends Controller
 
         if ($statusFilter === 'VALID') {
             $query->whereIn('lhdn_status', ['VALID', 'VALIDATED']);
+        } elseif ($statusFilter === 'NEEDS_ACTION') {
+            $query->whereIn('lhdn_status', ['INVALID', 'DRAFT']);
         } elseif ($statusFilter !== 'ALL') {
             $query->where('lhdn_status', $statusFilter);
         }
