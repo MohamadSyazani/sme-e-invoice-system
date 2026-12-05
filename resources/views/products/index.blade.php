@@ -88,23 +88,37 @@
     }
 </style>
 
+@php
+    $canManageInventory = $isOwner ?? (Auth::user() && Auth::user()->role === 'OWNER');
+@endphp
+
 <!-- Module Top Tabs -->
-@include('partials.module-tabs', ['module' => 'inventory'])
+@if($canManageInventory)
+    @include('partials.module-tabs', ['module' => 'inventory'])
+@endif
 
 <!-- Header Row -->
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
     <div>
-        <h4 class="fw-bold mb-0">Hardware Inventory & GRN Stock-In</h4>
-        <small class="text-muted">Manage supplier costs, +8% floor price locks, SST classifications, and lorry stock arrivals</small>
+        <h4 class="fw-bold mb-0">{{ $canManageInventory ? 'Hardware Inventory & GRN Stock-In' : 'Hardware Product Catalog (Read-Only)' }}</h4>
+        <small class="text-muted">
+            @if($canManageInventory)
+                Manage supplier costs, +8% floor price locks, SST classifications, and lorry stock arrivals
+            @else
+                View active hardware retail prices, bulk units, SST tags, and stock availability
+            @endif
+        </small>
     </div>
-    <div class="d-flex align-items-center gap-2">
-        <a href="{{ route('products.report') }}" class="btn btn-light border text-dark fw-semibold">
-            <i class="bi bi-clipboard-data text-primary me-1"></i> Valuation & Tax Report
-        </a>
-        <a href="{{ route('products.create') }}" class="btn btn-primary fw-bold">
-            <i class="bi bi-plus-lg me-1"></i> Add New Hardware SKU
-        </a>
-    </div>
+    @if($canManageInventory)
+        <div class="d-flex align-items-center gap-2">
+            <a href="{{ route('products.report') }}" class="btn btn-light border text-dark fw-semibold">
+                <i class="bi bi-clipboard-data text-primary me-1"></i> Valuation & Tax Report
+            </a>
+            <a href="{{ route('products.create') }}" class="btn btn-primary fw-bold">
+                <i class="bi bi-plus-lg me-1"></i> Add New Hardware SKU
+            </a>
+        </div>
+    @endif
 </div>
 
 @if(session('success'))
@@ -130,9 +144,11 @@
         <input type="text" id="inventory_search_input" class="inventory-search-input" placeholder="Search item name, SKU code, or LHDN classification..." oninput="filterInventory()">
     </div>
     <div class="d-flex align-items-center gap-1 flex-wrap">
-        <a href="{{ route('products.index', ['status' => 'active']) }}" class="inventory-filter-pill {{ $statusFilter === 'active' ? 'active' : '' }}">Active ({{ $activeCount }})</a>
-        <a href="{{ route('products.index', ['status' => 'archived']) }}" class="inventory-filter-pill {{ $statusFilter === 'archived' ? 'active' : '' }}">Archived ({{ $archivedCount }})</a>
-        <a href="{{ route('products.index', ['status' => 'all']) }}" class="inventory-filter-pill {{ $statusFilter === 'all' ? 'active' : '' }}">All</a>
+        @if($canManageInventory)
+            <a href="{{ route('products.index', ['status' => 'active']) }}" class="inventory-filter-pill {{ $statusFilter === 'active' ? 'active' : '' }}">Active ({{ $activeCount }})</a>
+            <a href="{{ route('products.index', ['status' => 'archived']) }}" class="inventory-filter-pill {{ $statusFilter === 'archived' ? 'active' : '' }}">Archived ({{ $archivedCount }})</a>
+            <a href="{{ route('products.index', ['status' => 'all']) }}" class="inventory-filter-pill {{ $statusFilter === 'all' ? 'active' : '' }}">All</a>
+        @endif
 
         <button type="button" class="inventory-filter-pill active ms-1" onclick="setInventoryFilter('ALL', this)">All Matching</button>
         <button type="button" class="inventory-filter-pill" onclick="setInventoryFilter('LOW', this)">Low Stock Alerts</button>
@@ -154,11 +170,15 @@
             <thead>
                 <tr>
                     <th class="ps-3">SKU / Item</th>
-                    <th>Supplier Cost</th>
-                    <th>Floor Lock (+8%)</th>
+                    @if($canManageInventory)
+                        <th>Supplier Cost</th>
+                        <th>Floor Lock (+8%)</th>
+                    @endif
                     <th>Retail & Bulk Price</th>
                     <th>Stock Level</th>
-                    <th class="text-end pe-3">GRN Restock / Actions</th>
+                    @if($canManageInventory)
+                        <th class="text-end pe-3">GRN Restock / Actions</th>
+                    @endif
                 </tr>
             </thead>
             <tbody>
@@ -197,14 +217,16 @@
                             </div>
                         </div>
                     </td>
-                    <td class="text-secondary fw-medium">
-                        RM {{ number_format((float) $product->supplier_cost_price, 2) }}
-                    </td>
-                    <td>
-                        <span class="soft-pill pill-floor">
-                            Min: RM {{ number_format($product->minimum_safe_price, 2) }}
-                        </span>
-                    </td>
+                    @if($canManageInventory)
+                        <td class="text-secondary fw-medium">
+                            RM {{ number_format((float) $product->supplier_cost_price, 2) }}
+                        </td>
+                        <td>
+                            <span class="soft-pill pill-floor">
+                                Min: RM {{ number_format($product->minimum_safe_price, 2) }}
+                            </span>
+                        </td>
+                    @endif
                     <td>
                         <div class="fw-bold text-primary">{{ $product->formatted_retail_price }} <small class="text-muted fw-normal">/ {{ $product->unit_type }}</small></div>
                         @if($hasBulk)
@@ -224,53 +246,56 @@
                             </span>
                         @endif
                     </td>
-                    <td class="text-end pe-3">
-                        <a href="{{ route('products.edit', $product->id) }}" class="btn btn-sm btn-light border text-primary fw-semibold me-1" title="Edit SKU">
-                            <i class="bi bi-pencil-square"></i>
-                        </a>
+                    @if($canManageInventory)
+                        <td class="text-end pe-3">
+                            <a href="{{ route('products.edit', $product->id) }}" class="btn btn-sm btn-light border text-primary fw-semibold me-1" title="Edit SKU">
+                                <i class="bi bi-pencil-square"></i>
+                            </a>
 
-                        @if($product->status === 'ACTIVE')
-                            <button class="btn btn-sm btn-primary fw-semibold me-1"
-                                    type="button"
-                                    data-action="{{ route('products.restock', $product->id) }}"
-                                    data-name="{{ $product->name }}"
-                                    data-sku="{{ $product->sku }}"
-                                    data-unit="{{ $product->unit_type }}"
-                                    data-stock="{{ $product->stock_quantity }}"
-                                    data-cost="{{ $product->supplier_cost_price }}"
-                                    onclick="openGrnModal(this)">
-                                <i class="bi bi-truck me-1"></i> GRN Stock-In
-                            </button>
-                            <form action="{{ route('products.archive', $product->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Archive this product?');">
-                                @csrf
-                                <button type="submit" class="btn btn-sm btn-light border text-danger" title="Archive">
-                                    <i class="bi bi-archive"></i>
+                            @if($product->status === 'ACTIVE')
+                                <button class="btn btn-sm btn-primary fw-semibold me-1"
+                                        type="button"
+                                        data-action="{{ route('products.restock', $product->id) }}"
+                                        data-name="{{ $product->name }}"
+                                        data-sku="{{ $product->sku }}"
+                                        data-unit="{{ $product->unit_type }}"
+                                        data-stock="{{ $product->stock_quantity }}"
+                                        data-cost="{{ $product->supplier_cost_price }}"
+                                        onclick="openGrnModal(this)">
+                                    <i class="bi bi-truck me-1"></i> GRN Stock-In
                                 </button>
-                            </form>
-                        @else
-                            <form action="{{ route('products.restore', $product->id) }}" method="POST" class="d-inline">
-                                @csrf
-                                <button type="submit" class="btn btn-sm btn-light border text-success fw-semibold" title="Restore SKU">
-                                    <i class="bi bi-arrow-counterclockwise me-1"></i> Restore
-                                </button>
-                            </form>
-                        @endif
-                    </td>
+                                <form action="{{ route('products.archive', $product->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Archive this product?');">
+                                    @csrf
+                                    <button type="submit" class="btn btn-sm btn-light border text-danger" title="Archive">
+                                        <i class="bi bi-archive"></i>
+                                    </button>
+                                </form>
+                            @else
+                                <form action="{{ route('products.restore', $product->id) }}" method="POST" class="d-inline">
+                                    @csrf
+                                    <button type="submit" class="btn btn-sm btn-light border text-success fw-semibold" title="Restore SKU">
+                                        <i class="bi bi-arrow-counterclockwise me-1"></i> Restore
+                                    </button>
+                                </form>
+                            @endif
+                        </td>
+                    @endif
                 </tr>
                 @empty
                 <tr>
-                    <td colspan="6" class="text-center py-5 text-muted small">No hardware products found for this filter.</td>
+                    <td colspan="{{ $canManageInventory ? 6 : 3 }}" class="text-center py-5 text-muted small">No hardware products found for this filter.</td>
                 </tr>
                 @endforelse
 
                 <tr id="inventory_no_results" class="d-none">
-                    <td colspan="6" class="text-center py-5 text-muted small">No matching hardware SKUs found.</td>
+                    <td colspan="{{ $canManageInventory ? 6 : 3 }}" class="text-center py-5 text-muted small">No matching hardware SKUs found.</td>
                 </tr>
             </tbody>
         </table>
     </div>
 </div>
 
+@if($canManageInventory)
 <!-- Modal: GRN Lorry Stock-In -->
 <div class="modal fade" id="grnRestockModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -317,6 +342,7 @@
         </div>
     </div>
 </div>
+@endif
 
 <script>
     let currentInventoryFilter = 'ALL';

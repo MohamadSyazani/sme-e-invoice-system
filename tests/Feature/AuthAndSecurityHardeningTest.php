@@ -122,53 +122,6 @@ class AuthAndSecurityHardeningTest extends TestCase
         $this->assertDatabaseCount('orders', 0);
     }
 
-    public function test_ai_insights_returns_structured_json_and_strips_script_tags(): void
-    {
-        $owner = User::factory()->owner()->create();
-        config(['services.groq.api_key' => 'test-groq-key', 'services.http.verify_ssl' => true]);
-
-        Http::fake([
-            'https://api.groq.com/*' => Http::response([
-                'choices' => [
-                    [
-                        'message' => [
-                            'content' => json_encode([
-                                'cards' => [
-                                    [
-                                        'title' => 'Monsoon & Site Readiness<script>alert(1)</script>',
-                                        'badge' => '<b>Seasonal</b>',
-                                        'summary' => 'Keep cement pallets covered.<img src=x onerror=alert(1)>',
-                                        'action' => 'Use tarpaulin for site deliveries.',
-                                    ],
-                                ],
-                            ]),
-                        ],
-                    ],
-                ],
-            ], 200),
-        ]);
-
-        $response = $this->actingAs($owner)
-            ->getJson('/api/ai-insights')
-            ->assertOk()
-            ->assertJsonStructure([
-                'status',
-                'generated_at',
-                'cards' => [
-                    ['title', 'badge', 'summary', 'action'],
-                ],
-            ]);
-
-        $payload = $response->json();
-        $this->assertSame('success', $payload['status']);
-        $this->assertSame('Monsoon & Site Readinessalert(1)', $payload['cards'][0]['title']);
-        $this->assertStringNotContainsString('<script>', $payload['cards'][0]['title']);
-        $this->assertStringNotContainsString('<img', $payload['cards'][0]['summary']);
-
-        $dashboardHtml = $this->actingAs($owner)->get(route('dashboard'))->assertOk()->getContent();
-        $this->assertStringNotContainsString('container.innerHTML = data.insights', $dashboardHtml);
-    }
-
     public function test_gemini_vision_scan_sanitizes_failures_without_leaking_model_lists(): void
     {
         $owner = User::factory()->owner()->create();

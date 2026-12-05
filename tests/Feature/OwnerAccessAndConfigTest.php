@@ -2,14 +2,17 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\OwnerAccess;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
+use Symfony\Component\HttpFoundation\Response;
 use Tests\TestCase;
 
 class OwnerAccessAndConfigTest extends TestCase
@@ -40,8 +43,23 @@ class OwnerAccessAndConfigTest extends TestCase
         $cashier = $this->createUser('Cashier One', 'cashier1', 'CASHIER');
         $owner = $this->createUser('Shop Owner', 'owner1', 'OWNER');
 
-        $this->actingAs($cashier)
+        $this->actingAs($cashier);
+        $apiResponse = (new OwnerAccess)->handle(
+            Request::create('/api/test', 'GET'),
+            fn (): Response => response('ok')
+        );
+        $this->assertSame(403, $apiResponse->getStatusCode());
+        $this->assertSame([
+            'status' => 'error',
+            'message' => 'Access Denied: Admin privileges required.',
+        ], json_decode((string) $apiResponse->getContent(), true));
+
+        $this->actingAs($owner)
             ->getJson('/api/ai-insights')
+            ->assertNotFound();
+
+        $this->actingAs($cashier)
+            ->getJson('/products/create')
             ->assertStatus(403)
             ->assertExactJson([
                 'status' => 'error',
@@ -49,28 +67,16 @@ class OwnerAccessAndConfigTest extends TestCase
             ]);
 
         $this->actingAs($cashier)
-            ->get('/api/ai-insights')
-            ->assertStatus(403)
-            ->assertExactJson([
-                'status' => 'error',
-                'message' => 'Access Denied: Admin privileges required.',
-            ]);
-
-        $this->actingAs($cashier)
-            ->getJson('/products')
-            ->assertStatus(403)
-            ->assertExactJson([
-                'status' => 'error',
-                'message' => 'Access Denied: Admin privileges required.',
-            ]);
-
-        $this->actingAs($cashier)
-            ->get('/products')
+            ->get('/products/create')
             ->assertRedirect(route('pos'))
             ->assertSessionHas('error', 'Access Denied: Admin privileges required.');
 
         $this->actingAs($owner)
             ->get('/products')
+            ->assertOk();
+
+        $this->actingAs($owner)
+            ->get('/products/create')
             ->assertOk();
     }
 
@@ -98,14 +104,6 @@ class OwnerAccessAndConfigTest extends TestCase
                 'message' => 'Missing GROQ_API_KEY in .env',
             ]);
 
-        $this->actingAs($owner)
-            ->getJson('/api/ai-insights')
-            ->assertStatus(500)
-            ->assertJson([
-                'status' => 'error',
-                'message' => 'Missing Groq API Key',
-            ]);
-
         config(['services.gemini.api_key' => '']);
 
         $pngBinary = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
@@ -121,7 +119,7 @@ class OwnerAccessAndConfigTest extends TestCase
     public function test_user_model_fillable_matches_users_schema(): void
     {
         $this->assertSame(
-            ['name', 'username', 'password', 'role', 'status'],
+            ['name', 'username', 'password', 'role', 'status', 'must_change_password'],
             (new User)->getFillable()
         );
 
@@ -272,10 +270,17 @@ class OwnerAccessAndConfigTest extends TestCase
             ->assertOk()
             ->getContent();
 
-        $this->assertStringContainsString('Min: 10 BAG', $dashboardHtml);
-        $this->assertStringContainsString('5 BAG', $dashboardHtml);
-        $this->assertStringContainsString('.ai-mini-card {', $dashboardHtml);
-        $this->assertStringNotContainsString('.ai-Mini-card', $dashboardHtml);
+        $this->assertStringContainsString('Low-Stock SKUs', $dashboardHtml);
+        $this->assertStringContainsString('ESG Impact', $dashboardHtml);
+        $this->assertStringNotContainsString('btn-generate-ai', $dashboardHtml);
+        $this->assertStringNotContainsString('ai-mini-card', $dashboardHtml);
+        $this->assertStringNotContainsString('/api/ai-insights', $dashboardHtml);
+
+        $this->actingAs($owner)
+            ->get(route('products.report'))
+            ->assertOk()
+            ->assertSee('5 BAG')
+            ->assertSee('10 BAG');
 
         $customersHtml = $this->actingAs($owner)
             ->get(route('customers.index'))

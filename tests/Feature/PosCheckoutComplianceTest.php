@@ -185,8 +185,11 @@ class PosCheckoutComplianceTest extends TestCase
             ->assertSee('+ Link Member / Contractor')
             ->assertSee('Need an e-Invoice? Walk-in buyers can scan the receipt QR later.')
             ->assertSee('memberSearchModal', false)
+            ->assertSee('aiAssistantResultModal', false)
+            ->assertSee('OK, Back to Cart')
             ->assertSee('Not sold in this store / currently out of stock', false)
             ->assertSee($contractor->trade_code)
+            ->assertDontSee('id="ai_status_card"', false)
             ->assertDontSee('id="customer_select"', false);
     }
 }

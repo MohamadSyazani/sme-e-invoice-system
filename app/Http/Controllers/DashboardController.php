@@ -7,7 +7,6 @@ use App\Models\EinvoiceRequest;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\ShopExpense;
-use App\Services\AiInsightsService;
 use App\Services\ConsolidatedEinvoiceService;
 use App\Services\EsgMetricsService;
 use App\Services\FinancialReportService;
@@ -21,7 +20,6 @@ use Throwable;
 class DashboardController extends Controller
 {
     public function __construct(
-        private readonly AiInsightsService $aiInsights,
         private readonly ConsolidatedEinvoiceService $consolidationService,
         private readonly FinancialReportService $financialReport,
         private readonly EsgMetricsService $esgMetrics,
@@ -240,15 +238,6 @@ class DashboardController extends Controller
         };
 
         return response()->stream($callback, 200, $headers);
-    }
-
-    public function generateAiInsights()
-    {
-        $result = $this->aiInsights->generate();
-        $httpStatus = $result['http_status'] ?? 200;
-        unset($result['http_status']);
-
-        return response()->json($result, $httpStatus);
     }
 
     private function normalizeDate(mixed $value): ?string

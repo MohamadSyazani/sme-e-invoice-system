@@ -17,6 +17,30 @@ use RuntimeException;
 
 class ProductController extends Controller
 {
+    /**
+     * Columns a Cashier may read in the catalog (excludes supplier_cost_price).
+     *
+     * @var array<int, string>
+     */
+    private const CASHIER_COLUMNS = [
+        'id',
+        'sku',
+        'name',
+        'category',
+        'unit_type',
+        'bulk_unit_type',
+        'bulk_conversion_rate',
+        'retail_selling_price',
+        'bulk_selling_price',
+        'stock_quantity',
+        'low_stock_threshold',
+        'lhdn_class_code',
+        'sst_type',
+        'sst_rate',
+        'status',
+        'image_path',
+    ];
+
     public function __construct(
         private readonly GeminiVisionService $geminiVision,
         private readonly ProductImageRetrieverService $imageRetriever,
@@ -26,13 +50,21 @@ class ProductController extends Controller
 
     public function index(Request $request)
     {
+        $isOwner = $request->user() && $request->user()->role === 'OWNER';
+
         $statusFilter = strtolower((string) $request->query('status', 'active'));
         if (! in_array($statusFilter, ['active', 'archived', 'all'], true)) {
             $statusFilter = 'active';
         }
 
+        if (! $isOwner) {
+            $statusFilter = 'active';
+        }
+
         $query = Product::query()->orderBy('stock_quantity', 'asc');
-        if ($statusFilter === 'active') {
+        if (! $isOwner) {
+            $query->select(self::CASHIER_COLUMNS)->where('status', 'ACTIVE');
+        } elseif ($statusFilter === 'active') {
             $query->where('status', 'ACTIVE');
         } elseif ($statusFilter === 'archived') {
             $query->where('status', 'ARCHIVED');
@@ -40,9 +72,9 @@ class ProductController extends Controller
 
         $products = $query->get();
         $activeCount = Product::where('status', 'ACTIVE')->count();
-        $archivedCount = Product::where('status', 'ARCHIVED')->count();
+        $archivedCount = $isOwner ? Product::where('status', 'ARCHIVED')->count() : 0;
 
-        return view('products.index', compact('products', 'statusFilter', 'activeCount', 'archivedCount'));
+        return view('products.index', compact('products', 'statusFilter', 'activeCount', 'archivedCount', 'isOwner'));
     }
 
     public function archive(Product $product)

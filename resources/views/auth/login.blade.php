@@ -104,6 +104,26 @@
                     <small class="text-muted">Sign in to access your terminal</small>
                 </div>
 
+                @if (session('error'))
+                    <div class="alert alert-danger border-0 rounded-4 py-2 px-3 small fw-semibold mb-3 text-center">
+                        <i class="bi bi-exclamation-circle-fill me-1"></i>{{ session('error') }}
+                    </div>
+                @endif
+
+                @if (session('success'))
+                    <div class="alert alert-success border-0 rounded-4 py-2 px-3 small fw-semibold mb-3 text-center">
+                        <i class="bi bi-check-circle-fill me-1"></i>{{ session('success') }}
+                    </div>
+                @endif
+
+                @if (($retryAfter ?? 0) > 0)
+                    <div id="login-lockout-banner" class="alert alert-warning border-0 rounded-4 py-2 px-3 small fw-semibold mb-3 text-center">
+                        <i class="bi bi-shield-lock-fill me-1"></i>
+                        Too many failed attempts for this username. Please wait
+                        <span id="lockout-countdown" class="fw-bold">{{ $retryAfter }}</span>s before trying again.
+                    </div>
+                @endif
+
                 @if ($errors->any())
                     <div class="alert alert-danger border-0 rounded-4 py-2 px-3 small fw-semibold mb-3 text-center">
                         <ul class="mb-0 list-unstyled">
@@ -132,7 +152,7 @@
                         </div>
                     </div>
 
-                    <button type="submit" class="btn btn-login-submit w-100">
+                    <button type="submit" id="btn-login-submit" class="btn btn-login-submit w-100" {{ ($retryAfter ?? 0) > 0 ? 'disabled' : '' }}>
                         Secure Login <i class="bi bi-arrow-right-short ms-1"></i>
                     </button>
                 </form>
@@ -140,4 +160,29 @@
         </div>
     </div>
 </div>
+
+@if (($retryAfter ?? 0) > 0)
+<script>
+(function () {
+    let remaining = {{ (int) $retryAfter }};
+    const countdownEl = document.getElementById('lockout-countdown');
+    const bannerEl = document.getElementById('login-lockout-banner');
+    const submitBtn = document.getElementById('btn-login-submit');
+    if (!countdownEl || !submitBtn) return;
+
+    const timer = setInterval(() => {
+        remaining -= 1;
+        if (remaining <= 0) {
+            clearInterval(timer);
+            submitBtn.disabled = false;
+            if (bannerEl) {
+                bannerEl.classList.add('d-none');
+            }
+            return;
+        }
+        countdownEl.textContent = String(remaining);
+    }, 1000);
+})();
+</script>
+@endif
 @endsection

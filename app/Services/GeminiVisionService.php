@@ -35,7 +35,7 @@ class GeminiVisionService
                 [
                     'parts' => [
                         [
-                            'text' => 'You are a hardware store assistant. Analyze this image and return a JSON object with these exact keys: "name" (string), "category" (string), "sku" (string, generate a short logical SKU like HW-XXX), "unit_type" (string, choose from PIECE, BAG, KG, METER, BOX, TIN, ROLL, SET). Output ONLY raw JSON, no markdown formatting.',
+                            'text' => 'You are a hardware store assistant. Analyze this image and return a JSON object with these exact keys: "is_hardware" (boolean: true if this is a physical hardware/construction/plumbing/paint/tool product or packaging, false otherwise), "name" (string), "category" (string), "sku" (string, generate a short logical SKU like HW-XXX), "unit_type" (string, choose from PIECE, BAG, KG, METER, BOX, TIN, ROLL, SET). Output ONLY raw JSON, no markdown formatting.',
                         ],
                         [
                             'inline_data' => [
@@ -81,6 +81,13 @@ class GeminiVisionService
                 return [
                     'status' => 'error',
                     'message' => 'Unable to extract SKU details from this image. Please try another photo or enter details manually.',
+                ];
+            }
+
+            if (($decoded['is_hardware'] ?? true) === false) {
+                return [
+                    'status' => 'error',
+                    'message' => 'This photo does not look like a hardware product. Please upload a photo of a hardware item or its packaging.',
                 ];
             }
 

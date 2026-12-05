@@ -199,7 +199,7 @@
                     </div>
                     <div class="mb-2">
                         <label class="form-label small fw-semibold">Initial Password</label>
-                        <input type="password" name="password" class="form-control" placeholder="Minimum 6 characters" minlength="6" required>
+                        <input type="password" name="password" class="form-control" placeholder="Min 8 chars (letters + numbers)" minlength="8" required>
                     </div>
                 </div>
                 <div class="modal-footer border-0 pt-0">
@@ -242,7 +242,7 @@
                     </div>
                     <div class="mb-2">
                         <label class="form-label small fw-semibold">New Password (Optional)</label>
-                        <input type="password" name="password" class="form-control" placeholder="Leave blank to keep current password" minlength="6">
+                        <input type="password" name="password" class="form-control" placeholder="Leave blank to keep (8+ chars, letters + numbers)" minlength="8">
                     </div>
                 </div>
                 <div class="modal-footer border-0 pt-0">

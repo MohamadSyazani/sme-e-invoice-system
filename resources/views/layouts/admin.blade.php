@@ -345,6 +345,10 @@
         </div>
 
         <div class="sidebar-footer">
+            <a href="{{ route('profile.edit') }}" class="btn btn-sm btn-light border text-dark fw-semibold w-100 d-flex align-items-center justify-content-between" title="My Profile">
+                <span class="text-truncate"><i class="bi bi-person-circle text-primary me-1"></i> {{ Auth::user()->name ?? 'Account' }}</span>
+                <small class="text-muted flex-shrink-0 ms-1">My Profile</small>
+            </a>
             <a href="{{ route('pos') }}" class="btn btn-sm btn-light border text-primary fw-semibold w-100" title="New POS Sale">
                 <i class="bi bi-plus-lg me-1"></i> New POS Sale
             </a>
@@ -424,7 +428,10 @@
             @endif
         </div>
 
-        <div class="border-top pt-3">
+        <div class="border-top pt-3 d-flex flex-column gap-2">
+            <a href="{{ route('profile.edit') }}" class="btn btn-light border text-dark w-100 fw-semibold">
+                <i class="bi bi-person-circle text-primary me-2"></i>My Profile ({{ Auth::user()->name ?? 'Account' }})
+            </a>
             <button type="button" class="btn btn-light border text-danger w-100 fw-semibold" data-bs-toggle="modal" data-bs-target="#logoutConfirmModal">
                 <i class="bi bi-box-arrow-right me-2"></i>Sign Out
             </button>

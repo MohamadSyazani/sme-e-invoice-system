@@ -61,6 +61,7 @@ class ExpenseCrudAndPnlTest extends TestCase
                 'description' => 'Petronas Diesel Lorry A',
             ])
             ->assertRedirect(route('dashboard'))
+            ->assertSessionHas('active_tab', 'expenses')
             ->assertSessionHas('success');
 
         $expense = ShopExpense::firstOrFail();
@@ -90,6 +91,7 @@ class ExpenseCrudAndPnlTest extends TestCase
                 'description' => 'Lorry brake service',
             ])
             ->assertRedirect(route('dashboard'))
+            ->assertSessionHas('active_tab', 'expenses')
             ->assertSessionHas('success');
 
         $expense->refresh();
@@ -101,9 +103,18 @@ class ExpenseCrudAndPnlTest extends TestCase
         $this->actingAs($owner)
             ->delete(route('expenses.destroy', $expense->id))
             ->assertRedirect(route('dashboard'))
+            ->assertSessionHas('active_tab', 'expenses')
             ->assertSessionHas('success');
 
         $this->assertDatabaseMissing('shop_expenses', ['id' => $expense->id]);
+
+        // ?tab=expenses activates Tab 2 directly on dashboard
+        $this->actingAs($owner)
+            ->get(route('dashboard', ['tab' => 'expenses']))
+            ->assertOk()
+            ->assertSee('id="dashboardTabs"', false)
+            ->assertSee('id="tab-expenses-btn"', false)
+            ->assertSee('tab-pane fade show active" id="tab-expenses"', false);
     }
 
     public function test_financial_report_excludes_cancelled_invalid_draft_subtracts_sst_and_applies_adjustment_notes(): void

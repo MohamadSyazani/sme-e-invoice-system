@@ -402,9 +402,6 @@
                 <button class="btn btn-sm btn-light border text-secondary py-1 px-3" onclick="clearCart()">Clear</button>
             </div>
 
-            <!-- Plain-English Smart AI Status Card -->
-            <div id="ai_status_card" class="mx-3 mt-3 d-none"></div>
-
             <!-- Cart Items List -->
             <div class="flex-grow-1 p-3 px-4 overflow-auto" id="cart-items">
                 <div class="text-center text-muted mt-5 small">
@@ -598,6 +595,35 @@
     </div>
 </div>
 
+<!-- Smart AI Assistant Result Modal -->
+<div class="modal fade" id="aiAssistantResultModal" tabindex="-1" aria-labelledby="ai_result_modal_title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 500px;">
+        <div class="modal-content border-0 shadow" style="border-radius: 22px;">
+            <div class="modal-header border-0 pb-2 pt-4 px-4 align-items-start">
+                <div class="d-flex align-items-center gap-3">
+                    <div id="ai_result_modal_icon_wrap" class="d-flex align-items-center justify-content-center rounded-circle flex-shrink-0"
+                         style="width: 44px; height: 44px; background-color: #DCFCE7; color: #15803D; font-size: 1.25rem;">
+                        <i id="ai_result_modal_icon" class="bi bi-stars"></i>
+                    </div>
+                    <div>
+                        <h6 class="modal-title fw-bold mb-0" id="ai_result_modal_title">Smart AI Assistant</h6>
+                        <small class="text-muted" id="ai_result_modal_subtitle">Order analysis summary</small>
+                    </div>
+                </div>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body px-4 py-3">
+                <div id="ai_result_modal_body" class="d-flex flex-column gap-3"></div>
+            </div>
+            <div class="modal-footer border-0 pt-1 pb-4 px-4">
+                <button type="button" class="btn btn-primary w-100 fw-bold py-2" data-bs-dismiss="modal">
+                    OK, Back to Cart
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <script>
     const catalog = @json($products->keyBy('id'));
     const customerDirectory = @json($posCustomerDirectory);
@@ -631,84 +657,129 @@
         }
     }
 
-    function clearAiStatusCard() {
-        const card = document.getElementById('ai_status_card');
-        if (!card) return;
-        card.replaceChildren();
-        card.classList.add('d-none');
-    }
+    function showAiAssistantResultModal(options) {
+        const modalEl = document.getElementById('aiAssistantResultModal');
+        const iconWrap = document.getElementById('ai_result_modal_icon_wrap');
+        const iconEl = document.getElementById('ai_result_modal_icon');
+        const subtitleEl = document.getElementById('ai_result_modal_subtitle');
+        const bodyEl = document.getElementById('ai_result_modal_body');
+        if (!modalEl || !bodyEl) return;
 
-    function renderAiStatusCard(options) {
-        const card = document.getElementById('ai_status_card');
-        if (!card) return;
-        card.replaceChildren();
+        bodyEl.replaceChildren();
 
-        const wrapper = document.createElement('div');
-        wrapper.className = 'rounded-4 border p-3 bg-light';
+        const addedItems = Array.isArray(options.addedItems) ? options.addedItems : [];
+        const unavailableItems = Array.isArray(options.unavailableItems) ? options.unavailableItems : [];
+        const stockAdjustments = Array.isArray(options.stockAdjustments) ? options.stockAdjustments : [];
+        const errorReason = options.errorReason ? String(options.errorReason) : '';
 
-        const topHeader = document.createElement('div');
-        topHeader.className = 'd-flex justify-content-between align-items-center mb-2';
-        const titleLabel = document.createElement('span');
-        titleLabel.className = 'small fw-bold text-dark';
-        titleLabel.textContent = 'Smart AI Assistant Result';
-        const closeBtn = document.createElement('button');
-        closeBtn.type = 'button';
-        closeBtn.className = 'btn-close btn-sm';
-        closeBtn.title = 'Dismiss AI notice';
-        closeBtn.addEventListener('click', clearAiStatusCard);
-        topHeader.appendChild(titleLabel);
-        topHeader.appendChild(closeBtn);
-        wrapper.appendChild(topHeader);
+        if (errorReason) {
+            iconWrap.style.backgroundColor = '#FEE2E2';
+            iconWrap.style.color = '#DC2626';
+            iconEl.className = 'bi bi-exclamation-circle-fill';
+            subtitleEl.textContent = 'Could not complete automatic matching';
 
-        if (options.errorMessage) {
             const errBox = document.createElement('div');
-            errBox.className = 'p-2 rounded-3 bg-danger bg-opacity-10 text-danger small fw-semibold';
-            errBox.textContent = options.errorMessage;
-            wrapper.appendChild(errBox);
-            card.appendChild(wrapper);
-            card.classList.remove('d-none');
+            errBox.className = 'rounded-4 p-3 bg-danger bg-opacity-10 border border-danger-subtle';
+
+            const errTitle = document.createElement('div');
+            errTitle.className = 'fw-bold text-danger small mb-1';
+            errTitle.textContent = 'Could not add items automatically';
+            errBox.appendChild(errTitle);
+
+            const errDesc = document.createElement('div');
+            errDesc.className = 'small text-dark';
+            errDesc.textContent = errorReason;
+            errBox.appendChild(errDesc);
+
+            bodyEl.appendChild(errBox);
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
             return;
         }
 
-        const addedCount = options.addedCount || 0;
-        const unavailableItems = Array.isArray(options.unavailableItems) ? options.unavailableItems : [];
-        const stockAdjustments = Array.isArray(options.stockAdjustments) ? options.stockAdjustments : [];
+        if (addedItems.length > 0) {
+            if (unavailableItems.length > 0) {
+                iconWrap.style.backgroundColor = '#FEF3C7';
+                iconWrap.style.color = '#B45309';
+                iconEl.className = 'bi bi-exclamation-triangle-fill';
+                subtitleEl.textContent = 'Partial match — review missing items below';
+            } else {
+                iconWrap.style.backgroundColor = '#DCFCE7';
+                iconWrap.style.color = '#15803D';
+                iconEl.className = 'bi bi-check-circle-fill';
+                subtitleEl.textContent = 'All requested items were added to your cart';
+            }
 
-        if (addedCount > 0) {
             const greenBox = document.createElement('div');
-            greenBox.className = 'p-2 px-3 rounded-3 bg-success bg-opacity-10 border border-success-subtle mb-2';
+            greenBox.className = 'rounded-4 p-3 bg-success bg-opacity-10 border border-success-subtle';
 
             const greenTitle = document.createElement('div');
-            greenTitle.className = 'small fw-bold text-success';
-            greenTitle.textContent = `Added to cart (${addedCount} ${addedCount === 1 ? 'item' : 'items'})`;
+            greenTitle.className = 'small fw-bold text-success mb-2';
+            greenTitle.textContent = `Added to cart (${addedItems.length} ${addedItems.length === 1 ? 'item' : 'items'})`;
             greenBox.appendChild(greenTitle);
 
             if (options.detectedIntent === 'estimator' && options.projectSummary) {
-                const summaryEl = document.createElement('div');
-                summaryEl.className = 'small text-dark mt-1';
-                summaryEl.textContent = options.projectSummary;
+                const summaryEl = document.createElement('p');
+                summaryEl.className = 'small text-dark mb-2';
+                summaryEl.textContent = String(options.projectSummary);
                 greenBox.appendChild(summaryEl);
             }
 
+            const itemList = document.createElement('div');
+            itemList.className = 'd-flex flex-column gap-1';
+            addedItems.forEach(item => {
+                const row = document.createElement('div');
+                row.className = 'd-flex justify-content-between align-items-center gap-2 bg-white rounded-3 px-2 py-1 border border-success-subtle';
+
+                const nameSpan = document.createElement('span');
+                nameSpan.className = 'small fw-semibold text-dark text-truncate';
+                nameSpan.textContent = String(item.name);
+
+                const qtyBadge = document.createElement('span');
+                qtyBadge.className = 'badge bg-success-subtle text-success fw-bold flex-shrink-0';
+                qtyBadge.textContent = `${item.qty} ${item.unitLabel}`;
+
+                row.appendChild(nameSpan);
+                row.appendChild(qtyBadge);
+                itemList.appendChild(row);
+            });
+            greenBox.appendChild(itemList);
+
             stockAdjustments.forEach(note => {
                 const noteEl = document.createElement('div');
-                noteEl.className = 'text-muted mt-1';
-                noteEl.style.fontSize = '0.74rem';
-                noteEl.textContent = note;
+                noteEl.className = 'text-muted mt-2';
+                noteEl.style.fontSize = '0.75rem';
+                noteEl.textContent = String(note);
                 greenBox.appendChild(noteEl);
             });
 
-            wrapper.appendChild(greenBox);
-        } else if (unavailableItems.length === 0) {
-            const emptyBox = document.createElement('div');
-            emptyBox.className = 'p-2 px-3 rounded-3 bg-warning bg-opacity-10 border border-warning-subtle small text-dark';
-            emptyBox.textContent = 'No matching store items were found for that request. Try typing an item name or search the catalog below.';
-            wrapper.appendChild(emptyBox);
+            bodyEl.appendChild(greenBox);
+        } else {
+            iconWrap.style.backgroundColor = '#FEE2E2';
+            iconWrap.style.color = '#DC2626';
+            iconEl.className = 'bi bi-exclamation-triangle-fill';
+            subtitleEl.textContent = 'No items were added to your cart';
+
+            const zeroBox = document.createElement('div');
+            zeroBox.className = 'rounded-4 p-3 bg-danger bg-opacity-10 border border-danger-subtle';
+
+            const zeroTitle = document.createElement('div');
+            zeroTitle.className = 'fw-bold text-danger small mb-1';
+            zeroTitle.textContent = 'Could not add items automatically';
+            zeroBox.appendChild(zeroTitle);
+
+            const zeroReason = document.createElement('div');
+            zeroReason.className = 'small text-dark';
+            zeroReason.textContent = unavailableItems.length > 0
+                ? 'None of the requested items are available in stock right now. Please add items manually from the catalog.'
+                : 'No matching products were found in the store catalog. Try simpler keywords or add items manually from the catalog.';
+            zeroBox.appendChild(zeroReason);
+
+            bodyEl.appendChild(zeroBox);
         }
 
         if (unavailableItems.length > 0) {
             const amberBox = document.createElement('div');
-            amberBox.className = 'p-2 px-3 rounded-3 bg-warning bg-opacity-15 border border-warning-subtle';
+            amberBox.className = 'rounded-4 p-3 bg-warning bg-opacity-15 border border-warning-subtle';
 
             const amberHeading = document.createElement('div');
             amberHeading.className = 'small fw-bold text-dark mb-2';
@@ -727,15 +798,14 @@
 
             const guidance = document.createElement('div');
             guidance.className = 'text-muted';
-            guidance.style.fontSize = '0.75rem';
-            guidance.textContent = 'These items were not added because they are not in the catalog or have 0 stock. Check spelling, search the catalog manually, or ask the Owner to add them.';
+            guidance.style.fontSize = '0.76rem';
+            guidance.textContent = 'These items were not added because they are not in your catalog or have 0 stock. Check spelling, search manually, or ask the Owner to add them.';
             amberBox.appendChild(guidance);
 
-            wrapper.appendChild(amberBox);
+            bodyEl.appendChild(amberBox);
         }
 
-        card.appendChild(wrapper);
-        card.classList.remove('d-none');
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
     }
 
     function openMemberSearchModal(fromHutang = false) {
@@ -1543,10 +1613,15 @@
                 body: JSON.stringify({ raw_text: text, mode: 'auto' })
             });
 
-            const data = await res.json();
+            let data = null;
+            try {
+                data = await res.json();
+            } catch (_) {
+                data = null;
+            }
 
-            if (data.status === 'success' && Array.isArray(data.items)) {
-                let addedCount = 0;
+            if (res.ok && data && data.status === 'success' && Array.isArray(data.items)) {
+                const addedItems = [];
                 const stockAdjustments = [];
                 const unavailableItems = Array.isArray(data.unmatched)
                     ? data.unmatched.map(u => String(u)).filter(s => s.trim() !== '')
@@ -1577,31 +1652,36 @@
 
                     if (finalQty > 0) {
                         addToCart(parseInt(parsed.product_id, 10), finalQty, saleMode, true);
-                        addedCount++;
+                        addedItems.push({
+                            name: p.name,
+                            qty: finalQty,
+                            unitLabel
+                        });
                     } else {
                         unavailableItems.push(`${p.name} (out of stock)`);
                     }
                 });
 
-                renderAiStatusCard({
-                    addedCount,
+                showAiAssistantResultModal({
+                    addedItems,
                     detectedIntent: data.detected_intent || data.mode || 'direct',
                     projectSummary: data.project_summary || '',
                     stockAdjustments,
                     unavailableItems
                 });
 
-                if (addedCount > 0) {
+                if (addedItems.length > 0) {
                     document.getElementById('raw_ai_prompt_input').value = text;
                 }
             } else {
-                renderAiStatusCard({
-                    errorMessage: data.message || 'Smart AI Assistant could not process that message right now.'
-                });
+                const reason = (data && data.message && res.status < 500)
+                    ? `${data.message} Please add items manually from the catalog.`
+                    : 'AI service is temporarily unavailable — please add items manually from the catalog.';
+                showAiAssistantResultModal({ errorReason: reason });
             }
         } catch (err) {
-            renderAiStatusCard({
-                errorMessage: `Connection error: ${err.message}`
+            showAiAssistantResultModal({
+                errorReason: 'Could not reach the AI service right now. Please check your connection or add items manually from the catalog.'
             });
         }
 
@@ -1629,7 +1709,6 @@
     function clearCart() {
         cart = [];
         document.getElementById('raw_ai_prompt_input').value = '';
-        clearAiStatusCard();
         updateCartUI();
     }
 </script>

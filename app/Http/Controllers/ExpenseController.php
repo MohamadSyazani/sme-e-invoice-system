@@ -21,7 +21,9 @@ class ExpenseController extends Controller
             'description' => trim(strip_tags((string) $validated['description'])),
         ]);
 
-        return redirect()->route('dashboard')->with('success', 'Operating expense recorded and deducted from Net Profit.');
+        return redirect()->route('dashboard')
+            ->with('active_tab', 'expenses')
+            ->with('success', 'Operating expense recorded and deducted from Net Profit.');
     }
 
     public function update(Request $request, ShopExpense $expense): RedirectResponse
@@ -35,14 +37,18 @@ class ExpenseController extends Controller
             'description' => trim(strip_tags((string) $validated['description'])),
         ]);
 
-        return redirect()->route('dashboard')->with('success', 'Operating expense updated.');
+        return redirect()->route('dashboard')
+            ->with('active_tab', 'expenses')
+            ->with('success', 'Operating expense updated.');
     }
 
     public function destroy(ShopExpense $expense): RedirectResponse
     {
         $expense->delete();
 
-        return redirect()->route('dashboard')->with('success', 'Operating expense deleted.');
+        return redirect()->route('dashboard')
+            ->with('active_tab', 'expenses')
+            ->with('success', 'Operating expense deleted.');
     }
 
     /**

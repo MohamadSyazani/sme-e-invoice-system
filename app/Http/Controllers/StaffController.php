@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\FailedLoginAttempt;
 use App\Models\User;
 use App\Models\UserLoginLog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Rules\Password;
 
 class StaffController extends Controller
 {
@@ -27,10 +29,10 @@ class StaffController extends Controller
     public function store(Request $request)
     {
         $request->validate([
-            'name' => 'required|string|max:255',
-            'username' => 'required|string|max:100|unique:users,username',
-            'password' => 'required|string|min:6',
-            'role' => 'required|in:CASHIER,OWNER',
+            'name' => ['required', 'string', 'max:255'],
+            'username' => ['required', 'string', 'max:100', 'unique:users,username'],
+            'password' => ['required', 'string', Password::min(8)->letters()->numbers()],
+            'role' => ['required', 'in:CASHIER,OWNER'],
         ]);
 
         $user = new User;
@@ -39,6 +41,7 @@ class StaffController extends Controller
         $user->password = Hash::make($request->password);
         $user->role = $request->role;
         $user->status = 'ACTIVE';
+        $user->must_change_password = false;
         $user->save();
 
         return back()->with('success', "Staff account '{$user->username}' created successfully.");
@@ -50,7 +53,7 @@ class StaffController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'username' => ['required', 'string', 'max:100', Rule::unique('users', 'username')->ignore($user->id)],
             'role' => ['required', 'in:CASHIER,OWNER'],
-            'password' => ['nullable', 'string', 'min:6'],
+            'password' => ['nullable', 'string', Password::min(8)->letters()->numbers()],
         ]);
 
         if ((int) $user->id === Auth::id() && $validated['role'] !== 'OWNER') {
@@ -70,6 +73,7 @@ class StaffController extends Controller
 
         if (! empty($validated['password'])) {
             $user->password = Hash::make($validated['password']);
+            $user->must_change_password = ((int) $user->id !== Auth::id());
         }
 
         $user->save();
@@ -122,11 +126,15 @@ class StaffController extends Controller
     public function auditReport(Request $request)
     {
         $validated = $request->validate([
+            'tab' => ['nullable', 'in:logins,failed'],
             'user_id' => ['nullable', 'integer', 'exists:users,id'],
             'date_from' => ['nullable', 'date'],
             'date_to' => ['nullable', 'date'],
             'ip_address' => ['nullable', 'string', 'max:45'],
+            'reason' => ['nullable', Rule::in(FailedLoginAttempt::REASONS)],
         ]);
+
+        $activeTab = ($validated['tab'] ?? 'logins') === 'failed' ? 'failed' : 'logins';
 
         $query = UserLoginLog::with('user')->orderBy('login_at', 'desc');
 
@@ -149,11 +157,74 @@ class StaffController extends Controller
 
         $logs = $query->get();
 
+        $failedQuery = FailedLoginAttempt::with('user')
+            ->orderBy('attempted_at', 'desc')
+            ->orderBy('id', 'desc');
+
+        if (! empty($validated['reason'])) {
+            $failedQuery->where('reason', $validated['reason']);
+        }
+
+        if (! empty($validated['date_from'])) {
+            $failedQuery->whereDate('attempted_at', '>=', $validated['date_from']);
+        }
+
+        if (! empty($validated['date_to'])) {
+            $failedQuery->whereDate('attempted_at', '<=', $validated['date_to']);
+        }
+
+        if (! empty($validated['ip_address'])) {
+            $ip = trim($validated['ip_address']);
+            $failedQuery->where('ip_address', 'like', "%{$ip}%");
+        }
+
+        $failedAttempts = $failedQuery->get();
+
         if ($request->query('export') === 'csv') {
+            if ($activeTab === 'failed') {
+                $filename = 'Staff_Failed_Login_Audit_'.now()->format('Y_m_d_His').'.csv';
+
+                return response()->stream(function () use ($failedAttempts): void {
+                    $handle = fopen('php://output', 'w');
+                    fwrite($handle, "\xEF\xBB\xBF");
+                    fputcsv($handle, [
+                        'Attempt ID',
+                        'Username Entered',
+                        'Matched Staff',
+                        'Reason',
+                        'IP Address',
+                        'Attempt Timestamp',
+                        'Browser',
+                        'Operating System',
+                        'User Agent',
+                    ]);
+
+                    foreach ($failedAttempts as $attempt) {
+                        fputcsv($handle, array_map($this->csvSafe(...), [
+                            $attempt->id,
+                            $attempt->username,
+                            $attempt->user->name ?? '-',
+                            $attempt->reason_label,
+                            $attempt->ip_address ?? '-',
+                            $attempt->attempted_at ? $attempt->attempted_at->format('Y-m-d H:i:s') : '-',
+                            $attempt->browser,
+                            $attempt->platform,
+                            $attempt->user_agent ?? '-',
+                        ]));
+                    }
+
+                    fclose($handle);
+                }, 200, [
+                    'Content-Type' => 'text/csv; charset=UTF-8',
+                    'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+                ]);
+            }
+
             $filename = 'Staff_Security_Login_Audit_'.now()->format('Y_m_d_His').'.csv';
 
             return response()->stream(function () use ($logs): void {
                 $handle = fopen('php://output', 'w');
+                fwrite($handle, "\xEF\xBB\xBF");
                 fputcsv($handle, [
                     'Log ID',
                     'Staff Name',
@@ -162,11 +233,13 @@ class StaffController extends Controller
                     'Account Status',
                     'IP Address',
                     'Login Timestamp',
+                    'Browser',
+                    'Operating System',
                     'User Agent',
                 ]);
 
                 foreach ($logs as $log) {
-                    fputcsv($handle, [
+                    fputcsv($handle, array_map($this->csvSafe(...), [
                         $log->id,
                         $log->user->name ?? 'Deleted User',
                         $log->user->username ?? '-',
@@ -174,13 +247,15 @@ class StaffController extends Controller
                         $log->user->status ?? '-',
                         $log->ip_address ?? '-',
                         $log->login_at ? $log->login_at->format('Y-m-d H:i:s') : '-',
+                        $log->browser,
+                        $log->platform,
                         $log->user_agent ?? '-',
-                    ]);
+                    ]));
                 }
 
                 fclose($handle);
             }, 200, [
-                'Content-Type' => 'text/csv',
+                'Content-Type' => 'text/csv; charset=UTF-8',
                 'Content-Disposition' => "attachment; filename=\"{$filename}\"",
             ]);
         }
@@ -208,7 +283,11 @@ class StaffController extends Controller
         $staffList = User::orderBy('name', 'asc')->get();
 
         return view('staff.audit', [
+            'activeTab' => $activeTab,
             'logs' => $logs,
+            'failedAttempts' => $failedAttempts,
+            'failedAttemptsCount' => $failedAttempts->count(),
+            'failedReasons' => FailedLoginAttempt::REASONS,
             'staffList' => $staffList,
             'totalLogins' => $totalLogins,
             'uniqueActiveUsers' => $uniqueActiveUsers,
@@ -220,7 +299,18 @@ class StaffController extends Controller
                 'date_from' => $validated['date_from'] ?? '',
                 'date_to' => $validated['date_to'] ?? '',
                 'ip_address' => $validated['ip_address'] ?? '',
+                'reason' => $validated['reason'] ?? '',
             ],
         ]);
+    }
+
+    /**
+     * Neutralize CSV spreadsheet formula injection (=, +, -, @, tab, CR).
+     */
+    private function csvSafe(mixed $value): mixed
+    {
+        return is_string($value) && preg_match('/^[=+\-@\t\r]/', $value) === 1
+            ? "'".$value
+            : $value;
     }
 }
