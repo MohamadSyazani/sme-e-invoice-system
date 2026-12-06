@@ -116,7 +116,8 @@
             gap: 0.3rem;
         }
 
-        .sidebar-link {
+        .sidebar-link,
+        #mobileMenu .nav-link {
             display: flex;
             align-items: center;
             justify-content: space-between;
@@ -127,7 +128,7 @@
             font-size: 0.86rem;
             font-weight: 600;
             text-decoration: none;
-            transition: all 0.18s ease;
+            transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
         }
 
         .sidebar-link-main {
@@ -137,20 +138,111 @@
             min-width: 0;
         }
 
-        .sidebar-link i {
+        .sidebar-link i,
+        #mobileMenu .nav-link i {
             font-size: 1.05rem;
             flex-shrink: 0;
         }
 
-        .sidebar-link:hover {
+        .sidebar-link:hover,
+        .sidebar-link:focus-visible,
+        #mobileMenu .nav-link:hover,
+        #mobileMenu .nav-link:focus-visible {
             color: var(--royal-blue);
-            background-color: #F8FAFC;
+            background-color: #EFF6FF;
         }
 
-        .sidebar-link.active {
+        .sidebar-link:focus-visible,
+        #mobileMenu .nav-link:focus-visible {
+            outline: 2px solid var(--sky-accent);
+            outline-offset: 2px;
+        }
+
+        .sidebar-link:active,
+        #mobileMenu .nav-link:active {
+            background-color: #DBEAFE;
+            color: var(--royal-navy);
+        }
+
+        .sidebar-link.active,
+        #mobileMenu .nav-link.active {
             color: #FFFFFF;
             background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%);
             box-shadow: 0 6px 16px rgba(37, 99, 235, 0.22);
+        }
+
+        .sidebar-link.active:hover,
+        .sidebar-link.active:focus-visible,
+        .sidebar-link.active:active,
+        #mobileMenu .nav-link.active:hover,
+        #mobileMenu .nav-link.active:focus-visible,
+        #mobileMenu .nav-link.active:active {
+            color: #FFFFFF;
+            background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%);
+        }
+
+        .mobile-menu-toggle {
+            background-color: #F8FAFC;
+            border: 1px solid #E2E8F0;
+            color: var(--text-main);
+            border-radius: 12px;
+            padding: 0.35rem 0.6rem;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, transform 0.12s ease;
+        }
+
+        .mobile-menu-toggle:hover {
+            background-color: #EFF6FF;
+            border-color: #93C5FD;
+            color: var(--royal-blue);
+        }
+
+        .mobile-menu-toggle:focus-visible {
+            background-color: #EFF6FF;
+            border-color: var(--royal-blue);
+            color: var(--royal-blue);
+            outline: none;
+            box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.35);
+        }
+
+        .mobile-menu-toggle:active {
+            background-color: #DBEAFE;
+            border-color: var(--royal-blue);
+            color: var(--royal-navy);
+            transform: scale(0.96);
+        }
+
+        #mobileMenu .btn-close.mobile-menu-close {
+            width: 2rem;
+            height: 2rem;
+            padding: 0.45rem;
+            border-radius: 10px;
+            border: 1px solid transparent;
+            opacity: 0.72;
+            transition: background-color 0.18s ease, border-color 0.18s ease, opacity 0.18s ease, box-shadow 0.18s ease, transform 0.12s ease;
+        }
+
+        #mobileMenu .btn-close.mobile-menu-close:hover {
+            background-color: #EFF6FF;
+            border-color: #BFDBFE;
+            opacity: 1;
+        }
+
+        #mobileMenu .btn-close.mobile-menu-close:focus-visible {
+            background-color: #EFF6FF;
+            border-color: var(--royal-blue);
+            opacity: 1;
+            outline: none;
+            box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.35);
+        }
+
+        #mobileMenu .btn-close.mobile-menu-close:active {
+            background-color: #DBEAFE;
+            border-color: var(--royal-blue);
+            opacity: 1;
+            transform: scale(0.95);
         }
 
         .sidebar-footer {
@@ -397,7 +489,7 @@
                 <i class="bi bi-grid-fill text-primary"></i>
                 <span>SME Hardware Hub</span>
             </a>
-            <button type="button" class="btn btn-sm btn-light border" data-bs-toggle="offcanvas" data-bs-target="#mobileMenu" aria-label="Open Navigation Menu" title="Open Navigation Menu">
+            <button type="button" class="btn btn-sm mobile-menu-toggle" data-bs-toggle="offcanvas" data-bs-target="#mobileMenu" aria-label="Open Navigation Menu" title="Open Navigation Menu">
                 <i class="bi bi-list fs-5"></i>
             </button>
         </div>
@@ -412,7 +504,7 @@
 <div class="offcanvas offcanvas-start d-print-none" tabindex="-1" id="mobileMenu">
     <div class="offcanvas-header border-bottom">
         <h6 class="offcanvas-title fw-bold">SME Hardware Hub</h6>
-        <button type="button" class="btn-close" data-bs-dismiss="offcanvas"></button>
+        <button type="button" class="btn-close mobile-menu-close" data-bs-dismiss="offcanvas" aria-label="Close Navigation Menu"></button>
     </div>
     <div class="offcanvas-body d-flex flex-column justify-content-between">
         <div>
@@ -420,33 +512,50 @@
             <ul class="nav flex-column gap-1 mb-3">
                 @if($isOwnerUser)
                 <li class="nav-item">
-                    <a href="{{ route('dashboard') }}" class="nav-link text-dark fw-semibold {{ request()->routeIs('dashboard') ? 'bg-light rounded-3 text-primary' : '' }}">
-                        <i class="bi bi-speedometer2 me-2"></i>Dashboard
+                    <a href="{{ route('dashboard') }}" class="nav-link sidebar-link {{ request()->routeIs('dashboard') ? 'active' : '' }}">
+                        <span class="sidebar-link-main">
+                            <i class="bi bi-speedometer2"></i>
+                            <span>Dashboard</span>
+                        </span>
                     </a>
                 </li>
                 @endif
                 <li class="nav-item">
-                    <a href="{{ route('pos') }}" class="nav-link text-dark fw-semibold {{ request()->routeIs('pos') ? 'bg-light rounded-3 text-primary' : '' }}">
-                        <i class="bi bi-shop me-2"></i>POS Counter
+                    <a href="{{ route('pos') }}" class="nav-link sidebar-link {{ request()->routeIs('pos') ? 'active' : '' }}">
+                        <span class="sidebar-link-main">
+                            <i class="bi bi-shop"></i>
+                            <span>POS Counter</span>
+                        </span>
                     </a>
                 </li>
                 <li class="nav-item">
-                    <a href="{{ route('orders.index') }}" class="nav-link text-dark fw-semibold {{ $ordersModuleActive ? 'bg-light rounded-3 text-primary' : '' }}">
-                        <i class="bi bi-receipt me-2"></i>E-Invoices &amp; Orders
+                    <a href="{{ route('orders.index') }}" class="nav-link sidebar-link {{ $ordersModuleActive ? 'active' : '' }}">
+                        <span class="sidebar-link-main">
+                            <i class="bi bi-receipt"></i>
+                            <span>E-Invoices &amp; Orders</span>
+                        </span>
                         @if($sidebarPendingClaims > 0)
-                            <span class="badge rounded-pill bg-warning text-dark ms-1">{{ $sidebarPendingClaims }}</span>
+                            <span class="badge rounded-pill {{ $ordersModuleActive ? 'bg-white text-primary' : 'bg-warning text-dark' }}">
+                                {{ $sidebarPendingClaims }}
+                            </span>
                         @endif
                     </a>
                 </li>
                 <li class="nav-item">
-                    <a href="{{ route('customers.index') }}" class="nav-link text-dark fw-semibold {{ $customersModuleActive ? 'bg-light rounded-3 text-primary' : '' }}">
-                        <i class="bi bi-people me-2"></i>Customers
+                    <a href="{{ route('customers.index') }}" class="nav-link sidebar-link {{ $customersModuleActive ? 'active' : '' }}">
+                        <span class="sidebar-link-main">
+                            <i class="bi bi-people"></i>
+                            <span>Customers</span>
+                        </span>
                     </a>
                 </li>
                 @if(! $isOwnerUser)
                 <li class="nav-item">
-                    <a href="{{ route('products.index') }}" class="nav-link text-dark fw-semibold {{ $inventoryModuleActive ? 'bg-light rounded-3 text-primary' : '' }}">
-                        <i class="bi bi-box-seam me-2"></i>Product Catalog
+                    <a href="{{ route('products.index') }}" class="nav-link sidebar-link {{ $inventoryModuleActive ? 'active' : '' }}">
+                        <span class="sidebar-link-main">
+                            <i class="bi bi-box-seam"></i>
+                            <span>Product Catalog</span>
+                        </span>
                     </a>
                 </li>
                 @endif
@@ -456,13 +565,19 @@
             <div class="sidebar-heading">Admin &amp; Compliance</div>
             <ul class="nav flex-column gap-1">
                 <li class="nav-item">
-                    <a href="{{ route('products.index') }}" class="nav-link text-dark fw-semibold {{ $inventoryModuleActive ? 'bg-light rounded-3 text-primary' : '' }}">
-                        <i class="bi bi-box-seam me-2"></i>Inventory
+                    <a href="{{ route('products.index') }}" class="nav-link sidebar-link {{ $inventoryModuleActive ? 'active' : '' }}">
+                        <span class="sidebar-link-main">
+                            <i class="bi bi-box-seam"></i>
+                            <span>Inventory</span>
+                        </span>
                     </a>
                 </li>
                 <li class="nav-item">
-                    <a href="{{ route('settings.supplier.edit') }}" class="nav-link text-dark fw-semibold {{ $settingsModuleActive ? 'bg-light rounded-3 text-primary' : '' }}">
-                        <i class="bi bi-sliders me-2"></i>Settings &amp; Staff
+                    <a href="{{ route('settings.supplier.edit') }}" class="nav-link sidebar-link {{ $settingsModuleActive ? 'active' : '' }}">
+                        <span class="sidebar-link-main">
+                            <i class="bi bi-sliders"></i>
+                            <span>Settings &amp; Staff</span>
+                        </span>
                     </a>
                 </li>
             </ul>
