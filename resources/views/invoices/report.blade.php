@@ -8,7 +8,7 @@
         <h4 class="fw-bold mb-0">Daily POS & E-Invoice Issuance Summary Report</h4>
         <small class="text-muted">Transaction totals, SST collected, and MyInvois lifecycle status breakdown</small>
     </div>
-    <div class="d-flex align-items-center gap-2">
+    <div class="d-flex flex-wrap align-items-center gap-2">
         <a href="{{ route('orders.index') }}" class="btn btn-light border text-secondary fw-semibold">
             <i class="bi bi-arrow-left me-1"></i> Order Ledger
         </a>

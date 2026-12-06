@@ -5,6 +5,9 @@ namespace Tests\Feature;
 use App\Models\Product;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class ProductCrudAndReportTest extends TestCase
@@ -17,6 +20,10 @@ class ProductCrudAndReportTest extends TestCase
 
         $this->assertSame('sqlite', config('database.default'));
         $this->assertSame(':memory:', config('database.connections.sqlite.database'));
+
+        Cache::flush();
+        Storage::fake('public');
+        Http::fake(['*' => Http::response(['results' => [], 'hits' => [], 'photos' => []], 200)]);
     }
 
     public function test_product_create_and_edit_enforce_retail_gte_cost_and_sst_rules(): void
@@ -92,6 +99,8 @@ class ProductCrudAndReportTest extends TestCase
         $this->assertSame('EXEMPT', $product->sst_type);
         $this->assertSame('0.00', (string) $product->sst_rate);
         $this->assertSame('Building Infrastructure Schedule A', $product->sst_exemption_reason);
+
+        Http::assertNothingSent();
     }
 
     public function test_product_archive_and_restore_work_with_status_filters(): void

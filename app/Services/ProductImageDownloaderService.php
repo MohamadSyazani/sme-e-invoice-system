@@ -71,9 +71,22 @@ class ProductImageDownloaderService
     }
 
     /**
-     * Download an external image URL after strict SSRF, redirect, size, and MIME verification.
+     * Download an external image URL to temporary storage after strict SSRF, redirect, size, and MIME verification.
      */
     public function downloadToTemp(string $url): string
+    {
+        $verified = $this->downloadVerifiedBinary($url);
+        $tmpPath = 'products/tmp/'.Str::uuid().'.'.$verified['ext'];
+
+        Storage::disk('public')->put($tmpPath, $verified['body']);
+
+        return $tmpPath;
+    }
+
+    /**
+     * @return array{body: string, ext: string}
+     */
+    private function downloadVerifiedBinary(string $url): array
     {
         $currentUrl = trim($url);
         $this->assertSafeExternalUrl($currentUrl);
@@ -133,12 +146,10 @@ class ProductImageDownloaderService
             throw new InvalidArgumentException('Selected image exceeds the 5 MB maximum file size.');
         }
 
-        $ext = $this->detectVerifiedImageExtension($body);
-        $tmpPath = 'products/tmp/'.Str::uuid().'.'.$ext;
-
-        Storage::disk('public')->put($tmpPath, $body);
-
-        return $tmpPath;
+        return [
+            'body' => $body,
+            'ext' => $this->detectVerifiedImageExtension($body),
+        ];
     }
 
     public function assertSafeExternalUrl(string $url): void

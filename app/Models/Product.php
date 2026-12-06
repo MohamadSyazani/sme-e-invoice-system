@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Storage;
 
 class Product extends Model
 {
@@ -49,6 +50,38 @@ class Product extends Model
     public function getMinimumSafePriceAttribute(): float
     {
         return round((float) $this->supplier_cost_price * 1.08, 2);
+    }
+
+    public function hasLocalImage(): bool
+    {
+        $path = trim((string) ($this->image_path ?? ''));
+
+        return $path !== '' && Storage::disk('public')->exists($path);
+    }
+
+    public function getCategoryFallbackImageUrlAttribute(): string
+    {
+        $category = strtolower(trim((string) ($this->category ?? '')));
+
+        $file = match (true) {
+            preg_match('/cement|building|steel|sand|brick|mortar|concrete|timber|wood/', $category) === 1 => 'cement.svg',
+            preg_match('/plumb|pvc|pipe|valve|tap|sanitary|water/', $category) === 1 => 'plumbing.svg',
+            preg_match('/elec|wire|wiring|mcb|cable|switch|light|socket/', $category) === 1 => 'electrical.svg',
+            preg_match('/paint|coat|roller|brush|varnish|primer|thinner/', $category) === 1 => 'paint.svg',
+            preg_match('/tool|drill|hammer|saw|wrench|spanner|plier|screw|nail|fastener/', $category) === 1 => 'tools.svg',
+            default => 'default.svg',
+        };
+
+        return asset('images/categories/'.$file);
+    }
+
+    public function getDisplayImageUrlAttribute(): string
+    {
+        if ($this->hasLocalImage()) {
+            return Storage::disk('public')->url((string) $this->image_path);
+        }
+
+        return $this->category_fallback_image_url;
     }
 
     /**

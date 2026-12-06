@@ -1,15 +1,15 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="container py-4" style="max-width: 780px;">
-    <div class="card border-0 shadow-sm rounded-4 p-4 p-md-5">
+<div class="container px-3 py-3 py-md-4" style="max-width: 780px;">
+    <div class="card border-0 shadow-sm rounded-4 p-3 p-sm-4 p-md-5">
         <div class="d-flex justify-content-between align-items-start flex-wrap gap-3 pb-3 mb-4 border-bottom">
             <div>
                 <span class="badge bg-primary-subtle text-primary mb-2">SELF-SERVICE LHDN E-INVOICE PORTAL</span>
                 <h4 class="fw-bold mb-1">{{ $supplier->company_name }}</h4>
                 <small class="text-muted">Receipt #{{ str_pad($order->id, 6, '0', STR_PAD_LEFT) }} • {{ $order->created_at->format('d M Y, h:i A') }}</small>
             </div>
-            <div class="text-end">
+            <div class="text-sm-end">
                 <div class="small text-muted">Receipt Total</div>
                 <div class="fs-4 fw-bold text-primary">RM {{ number_format((float) $order->total_amount, 2) }}</div>
             </div>
@@ -39,7 +39,7 @@
             <div class="alert alert-success border-0 rounded-4 p-4 mb-0">
                 <h6 class="fw-bold mb-1">Official E-Invoice Issued</h6>
                 <p class="small mb-3">This receipt has already been validated in the local MyInvois simulator (UUID: <code>{{ $order->lhdn_uuid }}</code>).</p>
-                <a href="{{ route('invoice.verify', ['uuid' => $order->lhdn_uuid]) }}" class="btn btn-success fw-bold btn-sm">
+                <a href="{{ route('invoice.verify', ['uuid' => $order->lhdn_uuid]) }}" class="btn btn-success fw-bold btn-sm w-100 w-sm-auto">
                     View Public Verification Record
                 </a>
             </div>

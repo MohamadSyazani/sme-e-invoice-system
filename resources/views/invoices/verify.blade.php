@@ -1,8 +1,8 @@
 @extends('layouts.app')
 
 @section('content')
-<div class="container py-5" style="max-width: 720px;">
-    <div class="card border-0 shadow-sm rounded-4 p-4 p-md-5">
+<div class="container px-3 py-4 py-md-5" style="max-width: 720px;">
+    <div class="card border-0 shadow-sm rounded-4 p-3 p-sm-4 p-md-5">
         @php
             $statusColor = match($order->lhdn_status) {
                 'VALID', 'VALIDATED' => 'success',
@@ -40,24 +40,24 @@
         </div>
 
         <div class="p-3 rounded-3 border mb-4 small">
-            <div class="d-flex justify-content-between py-1">
+            <div class="d-flex justify-content-between align-items-baseline flex-wrap gap-1 py-1">
                 <span class="text-muted">MyInvois UUID</span>
-                <code>{{ $order->lhdn_uuid }}</code>
+                <code class="text-break">{{ $order->lhdn_uuid }}</code>
             </div>
             @if($order->lhdn_long_id)
-            <div class="d-flex justify-content-between py-1">
+            <div class="d-flex justify-content-between align-items-baseline flex-wrap gap-1 py-1">
                 <span class="text-muted">Long ID</span>
-                <span class="fw-semibold">{{ $order->lhdn_long_id }}</span>
+                <span class="fw-semibold text-break">{{ $order->lhdn_long_id }}</span>
             </div>
             @endif
             @if($order->lhdn_validated_at)
-            <div class="d-flex justify-content-between py-1">
+            <div class="d-flex justify-content-between align-items-baseline flex-wrap gap-1 py-1">
                 <span class="text-muted">Validated Timestamp</span>
                 <span class="fw-semibold">{{ $order->lhdn_validated_at->format('d M Y, h:i:s A') }}</span>
             </div>
             @endif
             @if($order->lhdn_cancelled_at)
-            <div class="d-flex justify-content-between py-1 text-danger">
+            <div class="d-flex justify-content-between align-items-baseline flex-wrap gap-1 py-1 text-danger">
                 <span>Cancelled Timestamp</span>
                 <span class="fw-semibold">{{ $order->lhdn_cancelled_at->format('d M Y, h:i:s A') }}</span>
             </div>

@@ -73,19 +73,21 @@
                                 <div class="small text-danger mt-1">{{ $req->rejection_reason }}</div>
                             @endif
                         </td>
-                        <td class="text-end pe-3 text-nowrap">
+                        <td class="text-end pe-3">
                             @if($req->status === 'PENDING')
-                                <form action="{{ route('customers.einvoice-requests.approve', $req->id) }}" method="POST" class="d-inline">
-                                    @csrf
-                                    <button type="submit" class="btn btn-sm btn-primary fw-semibold">
-                                        <i class="bi bi-check2-circle me-1"></i> Approve & Validate
+                                <div class="d-inline-flex flex-wrap justify-content-end gap-1">
+                                    <form action="{{ route('customers.einvoice-requests.approve', $req->id) }}" method="POST" class="d-inline">
+                                        @csrf
+                                        <button type="submit" class="btn btn-sm btn-primary fw-semibold">
+                                            <i class="bi bi-check2-circle me-1"></i> Approve & Validate
+                                        </button>
+                                    </form>
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-danger fw-semibold"
+                                            onclick="openRejectRequestModal('{{ route('customers.einvoice-requests.reject', $req->id) }}', '{{ addslashes($req->buyer_name) }}')">
+                                        Reject
                                     </button>
-                                </form>
-                                <button type="button"
-                                        class="btn btn-sm btn-outline-danger fw-semibold ms-1"
-                                        onclick="openRejectRequestModal('{{ route('customers.einvoice-requests.reject', $req->id) }}', '{{ addslashes($req->buyer_name) }}')">
-                                    Reject
-                                </button>
+                                </div>
                             @else
                                 <span class="text-muted small">
                                     {{ $req->processed_at ? $req->processed_at->format('d M Y') : '-' }}

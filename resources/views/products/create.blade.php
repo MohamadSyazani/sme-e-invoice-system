@@ -247,6 +247,9 @@
             <div class="col-md-4">
                 <label class="form-label small fw-semibold">Product Image (Manual Upload)</label>
                 <input type="file" name="image" class="form-control" accept="image/*">
+                <small class="text-muted d-block mt-1" style="font-size: 0.72rem;">
+                    Upload a product photo or click Find Product Image to search and choose one. If left blank, a clean category icon is shown automatically.
+                </small>
             </div>
             <div class="col-md-5">
                 <label class="form-label small fw-semibold">Internal Notes / Specs (Optional)</label>

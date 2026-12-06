@@ -191,6 +191,9 @@
             <div class="col-md-4">
                 <label class="form-label small fw-semibold">Replace Product Image (Manual Upload)</label>
                 <input type="file" name="image" class="form-control" accept="image/*">
+                <small class="text-muted d-block mt-1" style="font-size: 0.72rem;">
+                    Upload a product photo or click Find Product Image to search and choose one. If left blank, a clean category icon is shown automatically.
+                </small>
             </div>
             <div class="col-md-5">
                 <label class="form-label small fw-semibold">Internal Notes / Specs (Optional)</label>
@@ -198,7 +201,11 @@
             </div>
         </div>
 
-        @include('products.partials.image-picker', ['existingImagePath' => $product->image_path])
+        @include('products.partials.image-picker', [
+            'existingImagePath' => $product->image_path,
+            'existingImageUrl' => $product->display_image_url,
+            'hasLocalImage' => $product->hasLocalImage(),
+        ])
 
         <div class="d-flex justify-content-end gap-2 pt-3 border-top">
             <a href="{{ route('products.index') }}" class="btn btn-light border px-4">Cancel</a>

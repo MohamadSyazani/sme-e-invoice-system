@@ -110,7 +110,7 @@
         </small>
     </div>
     @if($canManageInventory)
-        <div class="d-flex align-items-center gap-2">
+        <div class="d-flex flex-wrap align-items-center gap-2">
             <a href="{{ route('products.report') }}" class="btn btn-light border text-dark fw-semibold">
                 <i class="bi bi-clipboard-data text-primary me-1"></i> Valuation & Tax Report
             </a>
@@ -188,11 +188,7 @@
                     <td class="ps-3">
                         <div class="d-flex align-items-center gap-3">
                             <div class="sku-thumb-box">
-                                @if($product->image_path)
-                                    <img src="{{ asset('storage/' . $product->image_path) }}" alt="{{ $product->name }}">
-                                @else
-                                    <i class="bi bi-box-seam text-secondary opacity-50"></i>
-                                @endif
+                                <img src="{{ $product->display_image_url }}" alt="{{ $product->name }}">
                             </div>
                             <div>
                                 <div class="fw-bold">
@@ -238,48 +234,50 @@
                     </td>
                     @if($canManageInventory)
                         <td class="text-end pe-3">
-                            <a href="{{ route('products.edit', $product->id) }}" class="btn btn-sm btn-light border text-primary fw-semibold me-1" title="Edit SKU">
-                                <i class="bi bi-pencil-square"></i>
-                            </a>
+                            <div class="d-inline-flex flex-wrap justify-content-end gap-1">
+                                <a href="{{ route('products.edit', $product->id) }}" class="btn btn-sm btn-light border text-primary fw-semibold" title="Edit SKU">
+                                    <i class="bi bi-pencil-square"></i>
+                                </a>
 
-                            @if($product->status === 'ACTIVE')
-                                <button class="btn btn-sm btn-primary fw-semibold me-1"
-                                        type="button"
-                                        data-action="{{ route('products.restock', $product->id) }}"
-                                        data-name="{{ $product->name }}"
-                                        data-sku="{{ $product->sku }}"
-                                        data-unit="{{ $product->unit_type }}"
-                                        data-stock="{{ $product->stock_quantity }}"
-                                        data-cost="{{ $product->supplier_cost_price }}"
-                                        onclick="openGrnModal(this)">
-                                    <i class="bi bi-truck me-1"></i> GRN Stock-In
-                                </button>
-                                <form action="{{ route('products.archive', $product->id) }}"
-                                      method="POST"
-                                      class="d-inline"
-                                      data-confirm-title="Archive Product SKU?"
-                                      data-confirm-message="Archive {{ $product->name }} ({{ $product->sku }})? It will be hidden from active POS sales until restored."
-                                      data-confirm-button="Archive Product"
-                                      data-confirm-variant="danger">
-                                    @csrf
-                                    <button type="submit" class="btn btn-sm btn-light border text-danger" title="Archive">
-                                        <i class="bi bi-archive"></i>
+                                @if($product->status === 'ACTIVE')
+                                    <button class="btn btn-sm btn-primary fw-semibold"
+                                            type="button"
+                                            data-action="{{ route('products.restock', $product->id) }}"
+                                            data-name="{{ $product->name }}"
+                                            data-sku="{{ $product->sku }}"
+                                            data-unit="{{ $product->unit_type }}"
+                                            data-stock="{{ $product->stock_quantity }}"
+                                            data-cost="{{ $product->supplier_cost_price }}"
+                                            onclick="openGrnModal(this)">
+                                        <i class="bi bi-truck me-1"></i> GRN Stock-In
                                     </button>
-                                </form>
-                            @else
-                                <form action="{{ route('products.restore', $product->id) }}"
-                                      method="POST"
-                                      class="d-inline"
-                                      data-confirm-title="Restore Product SKU?"
-                                      data-confirm-message="Restore {{ $product->name }} ({{ $product->sku }}) to active inventory?"
-                                      data-confirm-button="Restore SKU"
-                                      data-confirm-variant="primary">
-                                    @csrf
-                                    <button type="submit" class="btn btn-sm btn-light border text-success fw-semibold" title="Restore SKU">
-                                        <i class="bi bi-arrow-counterclockwise me-1"></i> Restore
-                                    </button>
-                                </form>
-                            @endif
+                                    <form action="{{ route('products.archive', $product->id) }}"
+                                          method="POST"
+                                          class="d-inline"
+                                          data-confirm-title="Archive Product SKU?"
+                                          data-confirm-message="Archive {{ $product->name }} ({{ $product->sku }})? It will be hidden from active POS sales until restored."
+                                          data-confirm-button="Archive Product"
+                                          data-confirm-variant="danger">
+                                        @csrf
+                                        <button type="submit" class="btn btn-sm btn-light border text-danger" title="Archive">
+                                            <i class="bi bi-archive"></i>
+                                        </button>
+                                    </form>
+                                @else
+                                    <form action="{{ route('products.restore', $product->id) }}"
+                                          method="POST"
+                                          class="d-inline"
+                                          data-confirm-title="Restore Product SKU?"
+                                          data-confirm-message="Restore {{ $product->name }} ({{ $product->sku }}) to active inventory?"
+                                          data-confirm-button="Restore SKU"
+                                          data-confirm-variant="primary">
+                                        @csrf
+                                        <button type="submit" class="btn btn-sm btn-light border text-success fw-semibold" title="Restore SKU">
+                                            <i class="bi bi-arrow-counterclockwise me-1"></i> Restore
+                                        </button>
+                                    </form>
+                                @endif
+                            </div>
                         </td>
                     @endif
                 </tr>

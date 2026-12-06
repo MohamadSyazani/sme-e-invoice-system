@@ -24,6 +24,7 @@ class PosController extends Controller
     public function index()
     {
         $products = Product::where('status', 'ACTIVE')->get();
+        $products->each->append('display_image_url');
         $customers = Customer::where('status', 'ACTIVE')->orderBy('name', 'asc')->get();
 
         $posCustomerDirectory = $customers

@@ -109,11 +109,11 @@
 
 @if(count($tabs) > 0)
 <div class="d-print-none mb-3">
-    <ul class="nav nav-pills gap-2 flex-wrap bg-white p-2 rounded-4 shadow-sm border" style="border-color: #EEF2F6 !important;">
+    <ul class="nav nav-pills gap-2 flex-nowrap overflow-x-auto bg-white p-2 rounded-4 shadow-sm border" style="border-color: #EEF2F6 !important; -webkit-overflow-scrolling: touch;">
         @foreach($tabs as $tab)
-            <li class="nav-item">
+            <li class="nav-item flex-shrink-0">
                 <a href="{{ $tab['route'] }}"
-                   class="nav-link d-inline-flex align-items-center gap-2 rounded-3 px-3 py-2 small fw-semibold {{ $tab['active'] ? 'active shadow-sm' : 'text-secondary' }}"
+                   class="nav-link d-inline-flex align-items-center gap-2 rounded-3 px-3 py-2 small fw-semibold text-nowrap {{ $tab['active'] ? 'active shadow-sm' : 'text-secondary' }}"
                    style="{{ $tab['active'] ? 'background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%); color: #FFFFFF;' : '' }}">
                     <i class="bi {{ $tab['icon'] }}"></i>
                     <span>{{ $tab['label'] }}</span>

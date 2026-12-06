@@ -79,7 +79,7 @@
         <h4 class="fw-bold mb-0">Order Ledger, Local MyInvois & Lorry DO</h4>
         <small class="text-muted">View transactions, MyInvois lifecycle status, UBL 2.1 exports, and printable PDFs</small>
     </div>
-    <div class="d-flex align-items-center gap-2">
+    <div class="d-flex flex-wrap align-items-center gap-2">
         <a href="{{ route('orders.report') }}" class="btn btn-light border text-dark fw-semibold">
             <i class="bi bi-journal-check text-primary me-1"></i> Daily Issuance Report
         </a>
@@ -188,16 +188,18 @@
                     <td class="text-end fw-bold text-primary">
                         RM {{ number_format((float) $order->total_amount, 2) }}
                     </td>
-                    <td class="text-end pe-3 text-nowrap">
-                        <a href="{{ route('invoice.show', $order->id) }}" class="btn btn-sm btn-light border text-dark fw-semibold" title="View & Print E-Invoice">
-                            <i class="bi bi-printer text-primary me-1"></i> View
-                        </a>
-                        <a href="{{ route('invoice.pdf', $order->id) }}" class="btn btn-sm btn-light border text-danger" title="Download PDF">
-                            <i class="bi bi-file-earmark-pdf"></i>
-                        </a>
-                        <a href="{{ route('invoice.ubl', ['order' => $order->id, 'format' => 'json']) }}" class="btn btn-sm btn-light border text-secondary" title="Download UBL 2.1 JSON">
-                            <i class="bi bi-filetype-json"></i>
-                        </a>
+                    <td class="text-end pe-3">
+                        <div class="d-inline-flex flex-wrap justify-content-end gap-1">
+                            <a href="{{ route('invoice.show', $order->id) }}" class="btn btn-sm btn-light border text-dark fw-semibold" title="View & Print E-Invoice">
+                                <i class="bi bi-printer text-primary me-1"></i> View
+                            </a>
+                            <a href="{{ route('invoice.pdf', $order->id) }}" class="btn btn-sm btn-light border text-danger" title="Download PDF">
+                                <i class="bi bi-file-earmark-pdf"></i>
+                            </a>
+                            <a href="{{ route('invoice.ubl', ['order' => $order->id, 'format' => 'json']) }}" class="btn btn-sm btn-light border text-secondary" title="Download UBL 2.1 JSON">
+                                <i class="bi bi-filetype-json"></i>
+                            </a>
+                        </div>
                     </td>
                 </tr>
                 @empty

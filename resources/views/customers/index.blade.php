@@ -110,7 +110,7 @@
         <h4 class="fw-bold mb-0">Buyer Tax Directory, Credit Limits & Loyalty</h4>
         <small class="text-muted">Manage Malaysian LHDN TIN/BRN tax profiles, contractor Hutang exposure, and loyalty points</small>
     </div>
-    <div class="d-flex align-items-center gap-2">
+    <div class="d-flex flex-wrap align-items-center gap-2">
         <a href="{{ route('customers.einvoice-requests.index') }}" class="btn btn-light border text-dark fw-semibold">
             <i class="bi bi-inbox text-primary me-1"></i> Self-Service Claims
         </a>
@@ -250,82 +250,84 @@
                             <i class="bi bi-star-fill"></i> {{ $customer->loyalty_points }} pts
                         </span>
                     </td>
-                    <td class="text-end pe-3 text-nowrap">
-                        @if($customer->trade_code && isset($tradePassQrMap[$customer->id]))
-                            <button type="button"
-                                    class="btn btn-sm btn-light border text-dark fw-semibold me-1"
-                                    data-name="{{ $customer->name }}"
-                                    data-trade-code="{{ $customer->trade_code }}"
-                                    data-tax-ready="{{ $isTaxReady ? '1' : '0' }}"
-                                    data-phone="{{ $customer->phone }}"
-                                    data-qr="{{ $tradePassQrMap[$customer->id] }}"
-                                    onclick="openTradePassModal(this)"
-                                    title="Open Digital Trade Pass QR">
-                                <i class="bi bi-qr-code text-primary me-1"></i> Trade Pass
-                            </button>
-                        @endif
-
-                        <button type="button"
-                                class="btn btn-sm btn-light border text-primary fw-semibold me-1"
-                                data-action="{{ route('customers.update', $customer->id) }}"
-                                data-name="{{ $customer->name }}"
-                                data-phone="{{ $customer->phone }}"
-                                data-email="{{ $customer->email }}"
-                                data-telegram="{{ $customer->telegram_chat_id }}"
-                                data-type="{{ $customer->customer_type }}"
-                                data-limit="{{ number_format((float) $customer->credit_limit, 2, '.', '') }}"
-                                data-tin="{{ $customer->lhdn_tin }}"
-                                data-id-type="{{ $customer->id_type }}"
-                                data-id-value="{{ $customer->id_value }}"
-                                data-sst="{{ $customer->sst_reg_no }}"
-                                data-address="{{ $customer->address_line }}"
-                                data-postcode="{{ $customer->postcode }}"
-                                data-city="{{ $customer->city }}"
-                                data-state="{{ $customer->state_code }}"
-                                onclick="openEditCustomerModal(this)"
-                                title="Edit Buyer Profile">
-                            <i class="bi bi-pencil-square"></i>
-                        </button>
-
-                        @if($hasDebt && Auth::user()->role === 'OWNER')
-                            <button class="btn btn-sm btn-primary fw-semibold me-1"
-                                    type="button"
-                                    onclick="openRepayModal('{{ route('customers.repay', $customer->id) }}', '{{ addslashes($customer->name) }}', {{ $customer->current_debt }})">
-                                <i class="bi bi-cash-coin me-1"></i> Settle
-                            </button>
-                        @elseif($hasDebt)
-                            <span class="soft-pill pill-debt-alert">Owner Approval Req.</span>
-                        @endif
-
-                        @if(Auth::user()->role === 'OWNER' && !$customer->isDefaultWalkIn())
-                            @if(($customer->status ?? 'ACTIVE') === 'ARCHIVED')
-                                <form action="{{ route('customers.restore', $customer->id) }}"
-                                      method="POST"
-                                      class="d-inline"
-                                      data-confirm-title="Restore Customer Account?"
-                                      data-confirm-message="Restore {{ $customer->name }} to active POS selection?"
-                                      data-confirm-button="Restore Customer"
-                                      data-confirm-variant="primary">
-                                    @csrf
-                                    <button type="submit" class="btn btn-sm btn-light border text-success fw-semibold" title="Restore Buyer">
-                                        <i class="bi bi-arrow-counterclockwise"></i>
-                                    </button>
-                                </form>
-                            @else
-                                <form action="{{ route('customers.archive', $customer->id) }}"
-                                      method="POST"
-                                      class="d-inline"
-                                      data-confirm-title="Archive Customer Account?"
-                                      data-confirm-message="Archive {{ $customer->name }}? They will be hidden from active POS selection until restored."
-                                      data-confirm-button="Archive Customer"
-                                      data-confirm-variant="danger">
-                                    @csrf
-                                    <button type="submit" class="btn btn-sm btn-light border text-danger" title="Archive Buyer">
-                                        <i class="bi bi-archive"></i>
-                                    </button>
-                                </form>
+                    <td class="text-end pe-3">
+                        <div class="d-inline-flex flex-wrap justify-content-end gap-1">
+                            @if($customer->trade_code && isset($tradePassQrMap[$customer->id]))
+                                <button type="button"
+                                        class="btn btn-sm btn-light border text-dark fw-semibold"
+                                        data-name="{{ $customer->name }}"
+                                        data-trade-code="{{ $customer->trade_code }}"
+                                        data-tax-ready="{{ $isTaxReady ? '1' : '0' }}"
+                                        data-phone="{{ $customer->phone }}"
+                                        data-qr="{{ $tradePassQrMap[$customer->id] }}"
+                                        onclick="openTradePassModal(this)"
+                                        title="Open Digital Trade Pass QR">
+                                    <i class="bi bi-qr-code text-primary me-1"></i> Trade Pass
+                                </button>
                             @endif
-                        @endif
+
+                            <button type="button"
+                                    class="btn btn-sm btn-light border text-primary fw-semibold"
+                                    data-action="{{ route('customers.update', $customer->id) }}"
+                                    data-name="{{ $customer->name }}"
+                                    data-phone="{{ $customer->phone }}"
+                                    data-email="{{ $customer->email }}"
+                                    data-telegram="{{ $customer->telegram_chat_id }}"
+                                    data-type="{{ $customer->customer_type }}"
+                                    data-limit="{{ number_format((float) $customer->credit_limit, 2, '.', '') }}"
+                                    data-tin="{{ $customer->lhdn_tin }}"
+                                    data-id-type="{{ $customer->id_type }}"
+                                    data-id-value="{{ $customer->id_value }}"
+                                    data-sst="{{ $customer->sst_reg_no }}"
+                                    data-address="{{ $customer->address_line }}"
+                                    data-postcode="{{ $customer->postcode }}"
+                                    data-city="{{ $customer->city }}"
+                                    data-state="{{ $customer->state_code }}"
+                                    onclick="openEditCustomerModal(this)"
+                                    title="Edit Buyer Profile">
+                                <i class="bi bi-pencil-square"></i>
+                            </button>
+
+                            @if($hasDebt && Auth::user()->role === 'OWNER')
+                                <button class="btn btn-sm btn-primary fw-semibold"
+                                        type="button"
+                                        onclick="openRepayModal('{{ route('customers.repay', $customer->id) }}', '{{ addslashes($customer->name) }}', {{ $customer->current_debt }})">
+                                    <i class="bi bi-cash-coin me-1"></i> Settle
+                                </button>
+                            @elseif($hasDebt)
+                                <span class="soft-pill pill-debt-alert">Owner Approval Req.</span>
+                            @endif
+
+                            @if(Auth::user()->role === 'OWNER' && !$customer->isDefaultWalkIn())
+                                @if(($customer->status ?? 'ACTIVE') === 'ARCHIVED')
+                                    <form action="{{ route('customers.restore', $customer->id) }}"
+                                          method="POST"
+                                          class="d-inline"
+                                          data-confirm-title="Restore Customer Account?"
+                                          data-confirm-message="Restore {{ $customer->name }} to active POS selection?"
+                                          data-confirm-button="Restore Customer"
+                                          data-confirm-variant="primary">
+                                        @csrf
+                                        <button type="submit" class="btn btn-sm btn-light border text-success fw-semibold" title="Restore Buyer">
+                                            <i class="bi bi-arrow-counterclockwise"></i>
+                                        </button>
+                                    </form>
+                                @else
+                                    <form action="{{ route('customers.archive', $customer->id) }}"
+                                          method="POST"
+                                          class="d-inline"
+                                          data-confirm-title="Archive Customer Account?"
+                                          data-confirm-message="Archive {{ $customer->name }}? They will be hidden from active POS selection until restored."
+                                          data-confirm-button="Archive Customer"
+                                          data-confirm-variant="danger">
+                                        @csrf
+                                        <button type="submit" class="btn btn-sm btn-light border text-danger" title="Archive Buyer">
+                                            <i class="bi bi-archive"></i>
+                                        </button>
+                                    </form>
+                                @endif
+                            @endif
+                        </div>
                     </td>
                 </tr>
                 @empty

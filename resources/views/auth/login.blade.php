@@ -19,8 +19,14 @@
         background: #FFFFFF;
         border: 4px solid rgba(255, 255, 255, 0.7);
         border-radius: 26px;
-        padding: 2.75rem 2.5rem;
+        padding: 2.25rem 1.75rem;
         box-shadow: 0 20px 50px rgba(15, 23, 42, 0.06);
+    }
+
+    @media (min-width: 576px) {
+        .login-shell-card {
+            padding: 2.75rem 2.5rem;
+        }
     }
 
     .login-brand-icon {
@@ -92,9 +98,9 @@
     }
 </style>
 
-<div class="container py-4">
+<div class="container px-3 py-4">
     <div class="row justify-content-center">
-        <div class="col-md-6 col-lg-4" style="max-width: 430px;">
+        <div class="col-12 col-sm-10 col-md-6 col-lg-4" style="max-width: 430px;">
             <div class="login-shell-card">
                 <div class="text-center mb-4">
                     <div class="login-brand-icon mb-3">

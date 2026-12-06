@@ -151,13 +151,15 @@
                         </td>
                         <td class="text-center fw-bold">{{ $batch->receipt_count }}</td>
                         <td class="text-end fw-bold text-primary">RM {{ number_format((float) $batch->total_grand, 2) }}</td>
-                        <td class="text-end pe-3 text-nowrap">
-                            <a href="{{ route('consolidation.ubl', ['batch' => $batch->id, 'format' => 'json']) }}" class="btn btn-sm btn-light border fw-semibold">
-                                <i class="bi bi-filetype-json me-1"></i>JSON
-                            </a>
-                            <a href="{{ route('consolidation.ubl', ['batch' => $batch->id, 'format' => 'xml']) }}" class="btn btn-sm btn-light border fw-semibold ms-1">
-                                <i class="bi bi-filetype-xml me-1"></i>XML
-                            </a>
+                        <td class="text-end pe-3">
+                            <div class="d-inline-flex flex-wrap justify-content-end gap-1">
+                                <a href="{{ route('consolidation.ubl', ['batch' => $batch->id, 'format' => 'json']) }}" class="btn btn-sm btn-light border fw-semibold">
+                                    <i class="bi bi-filetype-json me-1"></i>JSON
+                                </a>
+                                <a href="{{ route('consolidation.ubl', ['batch' => $batch->id, 'format' => 'xml']) }}" class="btn btn-sm btn-light border fw-semibold">
+                                    <i class="bi bi-filetype-xml me-1"></i>XML
+                                </a>
+                            </div>
                         </td>
                     </tr>
                 @empty

@@ -1,6 +1,8 @@
 @php
     $existingImagePath = $existingImagePath ?? null;
-    $existingImageUrl = $existingImagePath ? asset('storage/' . $existingImagePath) : '';
+    $hasLocalImage = $hasLocalImage ?? ($existingImagePath && \Illuminate\Support\Facades\Storage::disk('public')->exists($existingImagePath));
+    $existingImageUrl = $existingImageUrl ?? ($hasLocalImage ? asset('storage/' . $existingImagePath) : '');
+    $previewUrl = old('retrieved_image_path') ? asset('storage/' . old('retrieved_image_path')) : $existingImageUrl;
 @endphp
 
 <input type="hidden" name="retrieved_image_path" id="retrieved_image_path_input" value="{{ old('retrieved_image_path') }}">
@@ -9,7 +11,7 @@
     <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <div>
             <div class="fw-bold small text-dark"><i class="bi bi-images text-primary me-1"></i>Automated Product Image Search (Optional)</div>
-            <small class="text-muted">Search free licensed photos via Openverse / Pixabay / Pexels, or upload a file directly above.</small>
+            <small class="text-muted">Upload a product photo or click Find Product Image to search and choose one. If left blank, a clean category icon is shown automatically.</small>
         </div>
         <button type="button" id="btn_open_image_picker" class="btn btn-sm btn-primary fw-semibold" onclick="openProductImagePicker()">
             <i class="bi bi-search me-1"></i> Find Product Image
@@ -26,14 +28,14 @@
             <input type="text" id="image_search_model" class="form-control form-control-sm bg-white" placeholder="e.g. GSB 13 RE, Class D 20mm">
         </div>
         <div class="col-md-4">
-            <div id="retrieved_image_preview_box" class="{{ ($existingImageUrl || old('retrieved_image_path')) ? '' : 'd-none' }} d-flex align-items-center gap-2 p-2 rounded-3 bg-white border">
+            <div id="retrieved_image_preview_box" class="{{ $previewUrl ? '' : 'd-none' }} d-flex align-items-center gap-2 p-2 rounded-3 bg-white border">
                 <img id="retrieved_image_preview_img"
-                     src="{{ old('retrieved_image_path') ? asset('storage/' . old('retrieved_image_path')) : $existingImageUrl }}"
+                     src="{{ $previewUrl }}"
                      alt="Selected product preview"
                      style="width: 48px; height: 48px; object-fit: cover; border-radius: 8px; border: 1px solid #E2E8F0;">
                 <div class="flex-grow-1 min-w-0">
                     <div class="small fw-semibold text-truncate" id="retrieved_image_preview_label">
-                        {{ old('retrieved_image_path') ? 'Retrieved Image Ready' : 'Current Saved Photo' }}
+                        {{ old('retrieved_image_path') ? 'Retrieved Image Ready' : ($hasLocalImage ? 'Current Saved Photo' : 'Category Fallback Icon') }}
                     </div>
                     <button type="button" id="btn_clear_retrieved_image" class="btn btn-link btn-sm p-0 text-danger text-decoration-none" style="font-size: 0.74rem;" onclick="clearRetrievedImageSelection()">
                         Clear / Switch to Manual Upload

@@ -166,7 +166,7 @@
             @endif
         </div>
 
-        <div class="d-flex align-items-center gap-2">
+        <div class="d-flex flex-wrap align-items-center gap-2">
             @if(($order->document_type_code ?? '01') === '01' && in_array($order->lhdn_status, ['VALID', 'VALIDATED'], true) && !empty($order->lhdn_uuid))
                 <a href="{{ route('invoice.adjust.create', $order->id) }}" class="btn btn-outline-primary fw-bold">
                     <i class="bi bi-file-diff me-1"></i> Issue Credit / Debit / Refund Note

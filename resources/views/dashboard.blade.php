@@ -154,6 +154,8 @@
         box-shadow: 0 4px 18px rgba(15, 23, 42, 0.025);
         padding: 1.5rem;
         height: 100%;
+        min-width: 0;
+        overflow: hidden;
     }
 
     .chart-pill-badge {
@@ -640,33 +642,35 @@
                                 </td>
                                 <td class="fw-semibold text-dark small">{{ $exp->description }}</td>
                                 <td class="text-end fw-bold small text-danger text-nowrap">-RM {{ number_format($exp->amount, 2) }}</td>
-                                <td class="text-end text-nowrap">
-                                    <button type="button"
-                                            class="btn btn-sm btn-light border px-2 py-1 me-1"
-                                            title="Edit Expense"
-                                            data-bs-toggle="modal"
-                                            data-bs-target="#editExpenseModal"
-                                            data-action="{{ route('expenses.update', $exp->id) }}"
-                                            data-category="{{ $exp->category }}"
-                                            data-amount="{{ number_format((float) $exp->amount, 2, '.', '') }}"
-                                            data-date="{{ \Carbon\Carbon::parse($exp->expense_date ?? $exp->created_at)->toDateString() }}"
-                                            data-description="{{ $exp->description }}"
-                                            onclick="openEditExpenseModal(this)">
-                                        <i class="bi bi-pencil"></i>
-                                    </button>
-                                    <form action="{{ route('expenses.destroy', $exp->id) }}"
-                                          method="POST"
-                                          class="d-inline"
-                                          data-confirm-title="Delete Operating Expense?"
-                                          data-confirm-message="Permanently delete this operating expense ({{ $exp->description }})? This will immediately recalculate your Net Profit."
-                                          data-confirm-button="Delete Expense"
-                                          data-confirm-variant="danger">
-                                        @csrf
-                                        @method('DELETE')
-                                        <button type="submit" class="btn btn-sm btn-light border text-danger px-2 py-1" title="Delete Expense">
-                                            <i class="bi bi-trash"></i>
+                                <td class="text-end">
+                                    <div class="d-inline-flex flex-wrap justify-content-end gap-1">
+                                        <button type="button"
+                                                class="btn btn-sm btn-light border px-2 py-1"
+                                                title="Edit Expense"
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#editExpenseModal"
+                                                data-action="{{ route('expenses.update', $exp->id) }}"
+                                                data-category="{{ $exp->category }}"
+                                                data-amount="{{ number_format((float) $exp->amount, 2, '.', '') }}"
+                                                data-date="{{ \Carbon\Carbon::parse($exp->expense_date ?? $exp->created_at)->toDateString() }}"
+                                                data-description="{{ $exp->description }}"
+                                                onclick="openEditExpenseModal(this)">
+                                            <i class="bi bi-pencil"></i>
                                         </button>
-                                    </form>
+                                        <form action="{{ route('expenses.destroy', $exp->id) }}"
+                                              method="POST"
+                                              class="d-inline"
+                                              data-confirm-title="Delete Operating Expense?"
+                                              data-confirm-message="Permanently delete this operating expense ({{ $exp->description }})? This will immediately recalculate your Net Profit."
+                                              data-confirm-button="Delete Expense"
+                                              data-confirm-variant="danger">
+                                            @csrf
+                                            @method('DELETE')
+                                            <button type="submit" class="btn btn-sm btn-light border text-danger px-2 py-1" title="Delete Expense">
+                                                <i class="bi bi-trash"></i>
+                                            </button>
+                                        </form>
+                                    </div>
                                 </td>
                             </tr>
                         @empty
@@ -697,7 +701,7 @@
 
             <div class="row g-3">
                 <!-- E: Environmental -->
-                <div class="col-lg-4">
+                <div class="col-12 col-lg-4">
                     <div class="esg-pillar-card">
                         <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
                             <span class="fw-bold small text-success"><i class="bi bi-leaf-fill me-1"></i> E · Environmental</span>
@@ -711,13 +715,13 @@
                         </div>
 
                         <div class="row g-2 mb-2">
-                            <div class="col-6">
+                            <div class="col-12 col-sm-6">
                                 <div class="p-2 rounded-3 bg-white border">
                                     <small class="text-muted d-block" style="font-size: 0.68rem;">Printing Saved</small>
                                     <span class="fw-bold small text-primary">RM {{ number_format($esg['rm_printing_saved'], 2) }}</span>
                                 </div>
                             </div>
-                            <div class="col-6">
+                            <div class="col-12 col-sm-6">
                                 <div class="p-2 rounded-3 bg-white border">
                                     <small class="text-muted d-block" style="font-size: 0.68rem;">Paperless CO2e Avoided</small>
                                     <span class="fw-bold small text-dark">{{ number_format($esg['co2_kg_avoided'], 3) }} kg</span>
@@ -739,7 +743,7 @@
                 </div>
 
                 <!-- S: Social -->
-                <div class="col-lg-4">
+                <div class="col-12 col-lg-4">
                     <div class="esg-pillar-card">
                         <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
                             <span class="fw-bold small text-primary"><i class="bi bi-people-fill me-1"></i> S · Social</span>
@@ -766,7 +770,7 @@
                 </div>
 
                 <!-- G: Governance -->
-                <div class="col-lg-4">
+                <div class="col-12 col-lg-4">
                     <div class="esg-pillar-card">
                         <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
                             <span class="fw-bold small text-dark"><i class="bi bi-shield-lock-fill me-1 text-primary"></i> G · Governance</span>

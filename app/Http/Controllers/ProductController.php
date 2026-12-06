@@ -428,7 +428,8 @@ class ProductController extends Controller
     }
 
     /**
-     * Resolve uploaded manual image priority or safely promote a retrieved temporary image.
+     * Resolve 3-tier product image waterfall:
+     * 1) Manual file upload -> 2) Manual API picker temp image -> 3) Keep existing path (or null for category SVG fallback).
      */
     private function resolveProductImagePath(Request $request, ?string $existingImagePath = null): ?string
     {

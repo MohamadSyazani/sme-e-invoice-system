@@ -99,7 +99,7 @@ class CheckoutService
                 $product = Product::lockForUpdate()->findOrFail($item['id']);
                 $saleMode = $item['sale_mode'];
                 $qty = $item['qty'];
-                $negotiatedPrice = $item['price'];
+                $negotiatedPrice = round((float) $item['price'], 2);
 
                 if ($saleMode === 'BULK' && $product->bulk_unit_type && $product->bulk_conversion_rate > 1) {
                     $unitSold = $product->bulk_unit_type;
@@ -111,7 +111,7 @@ class CheckoutService
                     $unitSold = $product->unit_type;
                     $rawStockDeduction = $qty;
                     $unitCostSnapshot = (float) $product->supplier_cost_price;
-                    $minSafePrice = (float) $product->minimum_safe_price;
+                    $minSafePrice = round((float) $product->minimum_safe_price, 2);
                 }
 
                 if ($product->stock_quantity < $rawStockDeduction) {

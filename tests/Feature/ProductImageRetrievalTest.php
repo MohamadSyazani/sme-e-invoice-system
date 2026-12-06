@@ -505,4 +505,120 @@ class ProductImageRetrievalTest extends TestCase
         $tier0CacheKey = 'product_image_search:openverse:'.sha1(strtolower('Bosch GSB 120-LI Cordless Impact Drill'));
         $this->assertNull(Cache::get($tier0CacheKey));
     }
+
+    public function test_blank_product_image_makes_zero_outbound_calls_uses_category_svg_and_preserves_existing_image_on_edit(): void
+    {
+        Cache::flush();
+        Storage::fake('public');
+        Http::fake();
+
+        $owner = User::factory()->owner()->create();
+
+        // Store with blank image -> zero outbound HTTP requests, image_path = null, category SVG fallback
+        $this->actingAs($owner)
+            ->post(route('products.store'), [
+                'name' => 'Schneider MCB 16A',
+                'sku' => 'ELC-016',
+                'category' => 'Electrical & Wiring',
+                'unit_type' => 'PIECE',
+                'supplier_cost_price' => 12.00,
+                'retail_selling_price' => 20.00,
+                'stock_quantity' => 25,
+                'low_stock_threshold' => 5,
+                'lhdn_class_code' => '022',
+                'sst_type' => 'NONE',
+            ])
+            ->assertRedirect(route('products.index'));
+
+        Http::assertNothingSent();
+
+        $mcb = Product::where('sku', 'ELC-016')->firstOrFail();
+        $this->assertNull($mcb->image_path);
+        $this->assertFalse($mcb->hasLocalImage());
+        $this->assertStringEndsWith('/images/categories/electrical.svg', $mcb->display_image_url);
+
+        // Category mapping checks across all 6 SVG categories
+        $categoryCases = [
+            'Cement & Building' => 'cement.svg',
+            'Plumbing & PVC' => 'plumbing.svg',
+            'Electrical' => 'electrical.svg',
+            'Paint & Coatings' => 'paint.svg',
+            'Hand Tools' => 'tools.svg',
+            'General Hardware' => 'default.svg',
+        ];
+        foreach ($categoryCases as $cat => $expectedSvg) {
+            $sample = new Product(['category' => $cat, 'image_path' => null]);
+            $this->assertStringEndsWith('/images/categories/'.$expectedSvg, $sample->display_image_url);
+        }
+
+        // Edit a product with an existing local image without uploading/picking -> keeps existing image_path untouched
+        $existingPath = 'products/existing-cement.png';
+        Storage::disk('public')->put($existingPath, $this->samplePngBinary());
+
+        $cement = Product::create([
+            'sku' => 'CEM-KEEP-01',
+            'name' => 'YTL Cement 50kg',
+            'category' => 'Cement',
+            'unit_type' => 'BAG',
+            'lhdn_class_code' => '008',
+            'supplier_cost_price' => 15.00,
+            'retail_selling_price' => 22.00,
+            'stock_quantity' => 40,
+            'low_stock_threshold' => 10,
+            'status' => 'ACTIVE',
+            'image_path' => $existingPath,
+        ]);
+
+        $this->actingAs($owner)
+            ->put(route('products.update', $cement->id), [
+                'name' => 'YTL Cement 50kg Revised',
+                'sku' => 'CEM-KEEP-01',
+                'category' => 'Cement',
+                'unit_type' => 'BAG',
+                'supplier_cost_price' => 15.00,
+                'retail_selling_price' => 23.00,
+                'stock_quantity' => 45,
+                'low_stock_threshold' => 10,
+                'lhdn_class_code' => '008',
+                'sst_type' => 'NONE',
+            ])
+            ->assertRedirect(route('products.index'));
+
+        Http::assertNothingSent();
+        $this->assertSame($existingPath, $cement->fresh()->image_path);
+        $this->assertTrue($cement->fresh()->hasLocalImage());
+
+        // Fresh git clone scenario: image_path exists in DB, file is missing from disk -> SVG fallback
+        $cloned = Product::create([
+            'sku' => 'CLN-001',
+            'name' => 'Nippon Paint Roller',
+            'category' => 'Paint',
+            'unit_type' => 'PIECE',
+            'lhdn_class_code' => '032',
+            'supplier_cost_price' => 8.00,
+            'retail_selling_price' => 14.00,
+            'stock_quantity' => 15,
+            'low_stock_threshold' => 3,
+            'status' => 'ACTIVE',
+            'image_path' => 'products/missing-after-git-clone.png',
+        ]);
+
+        $this->assertFalse($cloned->hasLocalImage());
+        $this->assertStringEndsWith('/images/categories/paint.svg', $cloned->display_image_url);
+
+        // Inventory, Edit, and POS pages render fallback SVGs cleanly
+        $this->actingAs($owner)->get(route('products.index'))
+            ->assertOk()
+            ->assertSee('images/categories/electrical.svg')
+            ->assertSee('images/categories/paint.svg');
+
+        $this->actingAs($owner)->get(route('products.edit', $cloned->id))
+            ->assertOk()
+            ->assertSee('images/categories/paint.svg');
+
+        $this->actingAs($owner)->get(route('pos'))
+            ->assertOk()
+            ->assertSee('images/categories/electrical.svg')
+            ->assertSee('images/categories/paint.svg');
+    }
 }

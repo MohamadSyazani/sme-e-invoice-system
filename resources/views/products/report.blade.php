@@ -8,7 +8,7 @@
         <h4 class="fw-bold mb-0">Inventory Valuation & LHDN Tax Classification Report</h4>
         <small class="text-muted">Active hardware stock value, potential gross margin, reorder budget, and SST classification summary ({{ $activeSkuCount }} active SKUs)</small>
     </div>
-    <div class="d-flex align-items-center gap-2">
+    <div class="d-flex flex-wrap align-items-center gap-2">
         <a href="{{ route('products.index') }}" class="btn btn-light border text-secondary fw-semibold">
             <i class="bi bi-arrow-left me-1"></i> Inventory
         </a>

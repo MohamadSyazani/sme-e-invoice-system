@@ -257,12 +257,24 @@
         border-color: #2563EB;
         background-color: #F8FAFC;
     }
+
+    @media (max-width: 991.98px) {
+        #pos_product_grid {
+            max-height: none !important;
+            overflow: visible !important;
+        }
+
+        .pos-checkout-panel {
+            height: auto;
+            overflow: visible;
+        }
+    }
 </style>
 
 <div class="row g-4">
-    <!-- LEFT COLUMN: CATALOG & AI PARSER (7 COLS) -->
-    <div class="col-lg-7 d-flex flex-column">
-        <div class="d-flex justify-content-between align-items-center mb-3">
+    <!-- LEFT COLUMN: CATALOG & AI PARSER -->
+    <div class="col-12 col-lg-7 col-xl-8 d-flex flex-column min-w-0">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
             <div>
                 <h4 class="fw-bold mb-0">SME Hardware POS</h4>
                 <small class="text-muted">Click an item or paste a contractor message below</small>
@@ -294,8 +306,8 @@
                     Paste a customer or WhatsApp item list — AI matches catalog SKUs and quantities automatically
                 </small>
             </div>
-            <div class="d-flex gap-2">
-                <input type="text" id="ai_order_input" class="form-control ai-parser-input" placeholder="Paste WhatsApp/walk-in order (e.g. 5 beg simen YTL, 2 paip PVC 20mm, 1 tukul)...">
+            <div class="d-flex flex-column flex-sm-row gap-2">
+                <input type="text" id="ai_order_input" class="form-control ai-parser-input flex-grow-1" placeholder="Paste WhatsApp/walk-in order (e.g. 5 beg simen YTL, 2 paip PVC 20mm, 1 tukul)...">
                 <button class="btn btn-sky fw-bold flex-shrink-0 px-3" type="button" id="btn_parse_ai" onclick="parseContractorOrder()">
                     <i class="bi bi-stars me-1"></i> Add with AI
                 </button>
@@ -333,13 +345,13 @@
         </div>
 
         <!-- Product Grid -->
-        <div class="row g-3 overflow-auto pe-1" id="pos_product_grid" style="max-height: calc(100vh - 19rem);">
+        <div class="row row-cols-1 row-cols-sm-2 row-cols-xl-3 g-3 overflow-auto pe-1" id="pos_product_grid" style="max-height: calc(100vh - 19rem);">
             @foreach($products as $product)
             @php
                 $isLowStock = $product->stock_quantity <= $product->low_stock_threshold;
                 $hasBulk = !empty($product->bulk_unit_type) && $product->bulk_conversion_rate > 1;
             @endphp
-            <div class="col-md-4 col-sm-6 pos-product-item"
+            <div class="col pos-product-item"
                  data-name="{{ strtolower($product->name) }}"
                  data-sku="{{ strtolower($product->sku) }}"
                  data-unit="{{ strtolower($product->unit_type) }}"
@@ -347,11 +359,7 @@
                  data-low="{{ $isLowStock ? '1' : '0' }}">
                 <div class="pos-product-card h-100 d-flex flex-column" onclick="addToCart({{ $product->id }})">
                     <div class="pos-product-img">
-                        @if($product->image_path)
-                            <img src="{{ asset('storage/' . $product->image_path) }}" alt="{{ $product->name }}">
-                        @else
-                            <i class="bi bi-box-seam" style="font-size: 2.5rem; color: #CBD5E1;"></i>
-                        @endif
+                        <img src="{{ $product->display_image_url }}" alt="{{ $product->name }}">
                         <span class="stock-pill {{ !$isLowStock ? 'stock-ok' : 'stock-low' }}">
                             {{ $product->stock_quantity }} {{ $product->unit_type }}
                         </span>
@@ -385,8 +393,8 @@
         </div>
     </div>
 
-    <!-- RIGHT COLUMN: CURRENT ORDER & CHECKOUT (5 COLS) -->
-    <div class="col-lg-5">
+    <!-- RIGHT COLUMN: CURRENT ORDER & CHECKOUT -->
+    <div class="col-12 col-lg-5 col-xl-4 min-w-0">
         <div class="pos-checkout-panel">
             <!-- Cart Header -->
             <div class="p-3 px-4 border-bottom d-flex justify-content-between align-items-center">
@@ -462,17 +470,18 @@
                             <input type="number" name="redeem_points" id="redeem_points_input" class="form-control form-control-sm" min="0" step="100" value="0" oninput="updateCartUI()" placeholder="Redeem (100 = RM 10)">
                             <span class="small text-muted flex-shrink-0">100 pts = RM 10</span>
                         </div>
+                        <small class="text-muted d-block mt-1" style="font-size: 0.7rem;">Order-level discount (does not alter item floor lock)</small>
                     </div>
 
                     <div class="row g-2 mb-2">
-                        <div class="col-4">
+                        <div class="col-12 col-sm-4">
                             <label class="form-label-pos">2. Payment Term</label>
                             <select name="payment_status" id="payment_status_select" class="form-select form-select-sm" onchange="handlePaymentStatusChange()">
                                 <option value="PAID">PAID NOW</option>
                                 <option value="CREDIT_HUTANG">Credit Term (Hutang)</option>
                             </select>
                         </div>
-                        <div class="col-4">
+                        <div class="col-6 col-sm-4">
                             <label class="form-label-pos">Method</label>
                             <select name="payment_method" id="payment_method_select" class="form-select form-select-sm">
                                 <option value="CASH">CASH</option>
@@ -480,7 +489,7 @@
                                 <option value="BANK_TRANSFER">TRANSFER</option>
                             </select>
                         </div>
-                        <div class="col-4">
+                        <div class="col-6 col-sm-4">
                             <label class="form-label-pos">3. LHDN Mode</label>
                             <select name="invoice_type" class="form-select form-select-sm">
                                 <option value="STANDARD_RECEIPT">Standard Receipt</option>
@@ -1155,15 +1164,17 @@
         } else {
             const baseFloor = parseFloat((p.supplier_cost_price * 1.08).toFixed(2));
             const bulkFloor = isBulk ? parseFloat((p.supplier_cost_price * p.bulk_conversion_rate * 1.08).toFixed(2)) : baseFloor;
+            const floorPrice = isBulk ? bulkFloor : baseFloor;
             const defaultPrice = isBulk ? parseFloat(p.bulk_selling_price) : parseFloat(p.retail_selling_price);
+            const initialPrice = Math.max(isNaN(defaultPrice) ? floorPrice : defaultPrice, floorPrice);
 
             cart.push({
                 id: p.id,
                 name: p.name,
                 sale_mode: resolvedMode,
                 unit_label: unitLabel,
-                price: defaultPrice,
-                min_safe_price: isBulk ? bulkFloor : baseFloor,
+                price: initialPrice,
+                min_safe_price: floorPrice,
                 qty: targetQty,
                 has_bulk: isValidBulkProduct(p)
             });
@@ -1203,8 +1214,9 @@
 
             item.sale_mode = 'BULK';
             item.unit_label = p.bulk_unit_type;
-            item.price = parseFloat(p.bulk_selling_price);
             item.min_safe_price = parseFloat((p.supplier_cost_price * p.bulk_conversion_rate * 1.08).toFixed(2));
+            const parsedBulkPrice = parseFloat(p.bulk_selling_price);
+            item.price = Math.max(isNaN(parsedBulkPrice) ? item.min_safe_price : parsedBulkPrice, item.min_safe_price);
 
             if (item.qty > maxBulkQty) {
                 item.qty = maxBulkQty;
@@ -1228,8 +1240,9 @@
             const maxBaseQty = getMaxAvailableQty(p, 'BASE', index);
             item.sale_mode = 'BASE';
             item.unit_label = p.unit_type;
-            item.price = parseFloat(p.retail_selling_price);
             item.min_safe_price = parseFloat((p.supplier_cost_price * 1.08).toFixed(2));
+            const parsedRetailPrice = parseFloat(p.retail_selling_price);
+            item.price = Math.max(isNaN(parsedRetailPrice) ? item.min_safe_price : parsedRetailPrice, item.min_safe_price);
 
             if (item.qty > maxBaseQty && maxBaseQty >= 1) {
                 item.qty = maxBaseQty;
@@ -1685,6 +1698,30 @@
             );
             return false;
         }
+
+        const belowFloorItems = cart.filter(item => {
+            const linePrice = Number(parseFloat(item.price).toFixed(2));
+            const floorPrice = Number(parseFloat(item.min_safe_price).toFixed(2));
+            return isNaN(linePrice) || linePrice < floorPrice;
+        });
+
+        if (belowFloorItems.length > 0) {
+            showPosPopup(
+                'error',
+                'Floor Margin Guardrail',
+                'Unit selling price cannot be below Cost + 8%:',
+                belowFloorItems.map(item => ({
+                    badge: 'Below Floor',
+                    badgeClass: 'pill-missing',
+                    segments: [
+                        { text: item.name, bold: true },
+                        { text: ` (${item.unit_label}) must be at least RM ${item.min_safe_price.toFixed(2)}.` }
+                    ]
+                }))
+            );
+            return false;
+        }
+
         return true;
     }
 

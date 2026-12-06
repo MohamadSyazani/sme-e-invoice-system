@@ -56,7 +56,7 @@
         <h4 class="fw-bold mb-0">Staff & Cashier Accounts</h4>
         <small class="text-muted">Manage POS terminal logins, role permissions, and account lifecycle ({{ $activeCount }} active • {{ $inactiveCount }} inactive) — <strong>Deactivate</strong> suspends logins while keeping LHDN audit history; <strong>Delete</strong> permanently removes accounts with zero orders.</small>
     </div>
-    <div class="d-flex align-items-center gap-2">
+    <div class="d-flex flex-wrap align-items-center gap-2">
         <a href="{{ route('staff.audit') }}" class="btn btn-light border text-dark fw-semibold">
             <i class="bi bi-shield-check text-primary me-1"></i> Security Audit Report
         </a>
@@ -126,53 +126,55 @@
                         {{ $member->created_at ? $member->created_at->format('d M Y') : 'N/A' }}
                     </td>
                     <td class="text-end pe-3">
-                        <button type="button"
-                                class="btn btn-sm btn-light border text-primary fw-semibold me-1"
-                                data-action="{{ route('staff.update', $member->id) }}"
-                                data-name="{{ $member->name }}"
-                                data-username="{{ $member->username }}"
-                                data-role="{{ $member->role }}"
-                                onclick="openEditStaffModal(this)"
-                                title="Edit Staff">
-                            <i class="bi bi-pencil-square"></i> Edit
-                        </button>
+                        <div class="d-inline-flex flex-wrap justify-content-end gap-1">
+                            <button type="button"
+                                    class="btn btn-sm btn-light border text-primary fw-semibold"
+                                    data-action="{{ route('staff.update', $member->id) }}"
+                                    data-name="{{ $member->name }}"
+                                    data-username="{{ $member->username }}"
+                                    data-role="{{ $member->role }}"
+                                    onclick="openEditStaffModal(this)"
+                                    title="Edit Staff">
+                                <i class="bi bi-pencil-square"></i> Edit
+                            </button>
 
-                        @if($member->id !== Auth::id())
-                            <form action="{{ route('staff.toggle-status', $member->id) }}"
-                                  method="POST"
-                                  class="d-inline me-1"
-                                  data-confirm-title="{{ $member->status === 'ACTIVE' ? 'Deactivate Staff Account?' : 'Reactivate Staff Account?' }}"
-                                  data-confirm-message="{{ $member->status === 'ACTIVE' ? 'Suspend terminal access for '.$member->name.' (@'.$member->username.') while preserving all LHDN order and login history?' : 'Restore terminal login access for '.$member->name.' (@'.$member->username.')?' }}"
-                                  data-confirm-button="{{ $member->status === 'ACTIVE' ? 'Deactivate' : 'Reactivate' }}"
-                                  data-confirm-variant="{{ $member->status === 'ACTIVE' ? 'warning' : 'primary' }}">
-                                @csrf
-                                @method('PATCH')
-                                <button type="submit"
-                                        class="btn btn-sm btn-light border {{ $member->status === 'ACTIVE' ? 'text-warning' : 'text-success' }} fw-semibold"
-                                        title="{{ $member->status === 'ACTIVE' ? 'Suspend login access while keeping LHDN audit history' : 'Restore login access for this staff account' }}">
-                                    <i class="bi {{ $member->status === 'ACTIVE' ? 'bi-pause-circle' : 'bi-play-circle' }}"></i>
-                                    {{ $member->status === 'ACTIVE' ? 'Deactivate' : 'Reactivate' }}
-                                </button>
-                            </form>
+                            @if($member->id !== Auth::id())
+                                <form action="{{ route('staff.toggle-status', $member->id) }}"
+                                      method="POST"
+                                      class="d-inline"
+                                      data-confirm-title="{{ $member->status === 'ACTIVE' ? 'Deactivate Staff Account?' : 'Reactivate Staff Account?' }}"
+                                      data-confirm-message="{{ $member->status === 'ACTIVE' ? 'Suspend terminal access for '.$member->name.' (@'.$member->username.') while preserving all LHDN order and login history?' : 'Restore terminal login access for '.$member->name.' (@'.$member->username.')?' }}"
+                                      data-confirm-button="{{ $member->status === 'ACTIVE' ? 'Deactivate' : 'Reactivate' }}"
+                                      data-confirm-variant="{{ $member->status === 'ACTIVE' ? 'warning' : 'primary' }}">
+                                    @csrf
+                                    @method('PATCH')
+                                    <button type="submit"
+                                            class="btn btn-sm btn-light border {{ $member->status === 'ACTIVE' ? 'text-warning' : 'text-success' }} fw-semibold"
+                                            title="{{ $member->status === 'ACTIVE' ? 'Suspend login access while keeping LHDN audit history' : 'Restore login access for this staff account' }}">
+                                        <i class="bi {{ $member->status === 'ACTIVE' ? 'bi-pause-circle' : 'bi-play-circle' }}"></i>
+                                        {{ $member->status === 'ACTIVE' ? 'Deactivate' : 'Reactivate' }}
+                                    </button>
+                                </form>
 
-                            <form action="{{ route('staff.destroy', $member->id) }}"
-                                  method="POST"
-                                  class="d-inline"
-                                  data-confirm-title="Permanently Delete Staff Account?"
-                                  data-confirm-message="Permanently delete {{ $member->name }} ({{ '@'.$member->username }})? Only accounts with zero recorded orders/e-Invoices can be deleted; otherwise use Deactivate."
-                                  data-confirm-button="Delete Permanently"
-                                  data-confirm-variant="danger">
-                                @csrf
-                                @method('DELETE')
-                                <button type="submit"
-                                        class="btn btn-sm btn-light border text-danger fw-semibold"
-                                        title="Permanently delete account (only allowed when zero orders/e-Invoices exist)">
-                                    <i class="bi bi-trash"></i> Delete
-                                </button>
-                            </form>
-                        @else
-                            <span class="text-muted small ms-1">—</span>
-                        @endif
+                                <form action="{{ route('staff.destroy', $member->id) }}"
+                                      method="POST"
+                                      class="d-inline"
+                                      data-confirm-title="Permanently Delete Staff Account?"
+                                      data-confirm-message="Permanently delete {{ $member->name }} ({{ '@'.$member->username }})? Only accounts with zero recorded orders/e-Invoices can be deleted; otherwise use Deactivate."
+                                      data-confirm-button="Delete Permanently"
+                                      data-confirm-variant="danger">
+                                    @csrf
+                                    @method('DELETE')
+                                    <button type="submit"
+                                            class="btn btn-sm btn-light border text-danger fw-semibold"
+                                            title="Permanently delete account (only allowed when zero orders/e-Invoices exist)">
+                                        <i class="bi bi-trash"></i> Delete
+                                    </button>
+                                </form>
+                            @else
+                                <span class="text-muted small ms-1">—</span>
+                            @endif
+                        </div>
                     </td>
                 </tr>
                 @endforeach
