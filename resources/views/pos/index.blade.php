@@ -272,35 +272,30 @@
             </span>
         </div>
 
-        @if(session('success'))
-            <div class="alert alert-success border-0 rounded-4 shadow-sm fw-semibold py-2 px-3 small mb-3">
-                <i class="bi bi-check-circle-fill me-1"></i> {{ session('success') }}
-            </div>
-        @endif
-        @if(session('error'))
+        @php
+            $inlineErrors = collect($errors->all())
+                ->reject(fn ($message) => is_string(session('error')) && $message === session('error'))
+                ->values();
+        @endphp
+        @if($inlineErrors->isNotEmpty())
             <div class="alert alert-danger border-0 rounded-4 shadow-sm fw-semibold py-2 px-3 small mb-3">
-                <i class="bi bi-exclamation-circle-fill me-1"></i> {{ session('error') }}
-            </div>
-        @endif
-        @if($errors->any())
-            <div class="alert alert-danger border-0 rounded-4 shadow-sm fw-semibold py-2 px-3 small mb-3">
-                <i class="bi bi-exclamation-circle-fill me-1"></i> {{ $errors->first() }}
+                <i class="bi bi-exclamation-circle-fill me-1"></i> {{ $inlineErrors->first() }}
             </div>
         @endif
 
-        <!-- Unified Smart AI Assistant -->
+        <!-- Direct Smart AI Order Parser -->
         <div class="ai-parser-card mb-3">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                 <label for="ai_order_input" class="form-label fw-bold small text-white mb-0 d-flex align-items-center gap-2">
                     <i class="bi bi-stars text-info"></i>
-                    <span>Smart AI Assistant</span>
+                    <span>Smart AI Order Parser</span>
                 </label>
                 <small class="text-white text-opacity-75" style="font-size: 0.74rem;">
-                    Type a shopping list or describe a repair job — AI adds matching items automatically
+                    Paste a customer or WhatsApp item list — AI matches catalog SKUs and quantities automatically
                 </small>
             </div>
             <div class="d-flex gap-2">
-                <input type="text" id="ai_order_input" class="form-control ai-parser-input" placeholder="e.g. 5 beg simen, 2 paip PVC  OR  baiki paip sinki bocor dan cat bilik">
+                <input type="text" id="ai_order_input" class="form-control ai-parser-input" placeholder="Paste WhatsApp/walk-in order (e.g. 5 beg simen YTL, 2 paip PVC 20mm, 1 tukul)...">
                 <button class="btn btn-sky fw-bold flex-shrink-0 px-3" type="button" id="btn_parse_ai" onclick="parseContractorOrder()">
                     <i class="bi bi-stars me-1"></i> Add with AI
                 </button>
@@ -310,8 +305,8 @@
                 <button type="button" class="ai-example-chip" onclick="useAiExample('5 beg simen, 2 paip PVC')">
                     <i class="bi bi-bag-plus me-1"></i>5 beg simen, 2 paip PVC
                 </button>
-                <button type="button" class="ai-example-chip" onclick="useAiExample('Baiki paip sinki bocor dan cat bilik')">
-                    <i class="bi bi-tools me-1"></i>Baiki paip sinki bocor dan cat bilik
+                <button type="button" class="ai-example-chip" onclick="useAiExample('10 kotak skru, 2 tong cat putih')">
+                    <i class="bi bi-bag-plus me-1"></i>10 kotak skru, 2 tong cat putih
                 </button>
             </div>
         </div>
@@ -606,7 +601,7 @@
                         <i id="ai_result_modal_icon" class="bi bi-stars"></i>
                     </div>
                     <div>
-                        <h6 class="modal-title fw-bold mb-0" id="ai_result_modal_title">Smart AI Assistant</h6>
+                        <h6 class="modal-title fw-bold mb-0" id="ai_result_modal_title">Smart AI Order Parser</h6>
                         <small class="text-muted" id="ai_result_modal_subtitle">Order analysis summary</small>
                     </div>
                 </div>
@@ -716,13 +711,6 @@
             greenTitle.className = 'small fw-bold text-success mb-2';
             greenTitle.textContent = `Added to cart (${addedItems.length} ${addedItems.length === 1 ? 'item' : 'items'})`;
             greenBox.appendChild(greenTitle);
-
-            if (options.detectedIntent === 'estimator' && options.projectSummary) {
-                const summaryEl = document.createElement('p');
-                summaryEl.className = 'small text-dark mb-2';
-                summaryEl.textContent = String(options.projectSummary);
-                greenBox.appendChild(summaryEl);
-            }
 
             const itemList = document.createElement('div');
             itemList.className = 'd-flex flex-column gap-1';
@@ -1596,7 +1584,7 @@
                 'warning',
                 'Empty Request',
                 'Nothing to check yet:',
-                ['Please type an item list or repair job in Smart AI Assistant first.']
+                ['Please paste a customer or WhatsApp item list first.']
             );
             return;
         }
@@ -1610,7 +1598,7 @@
                     'Content-Type': 'application/json',
                     'X-CSRF-TOKEN': '{{ csrf_token() }}'
                 },
-                body: JSON.stringify({ raw_text: text, mode: 'auto' })
+                body: JSON.stringify({ raw_text: text })
             });
 
             let data = null;
@@ -1623,9 +1611,10 @@
             if (res.ok && data && data.status === 'success' && Array.isArray(data.items)) {
                 const addedItems = [];
                 const stockAdjustments = [];
-                const unavailableItems = Array.isArray(data.unmatched)
-                    ? data.unmatched.map(u => String(u)).filter(s => s.trim() !== '')
-                    : [];
+                const rawUnavailable = Array.isArray(data.unavailable_items)
+                    ? data.unavailable_items
+                    : (Array.isArray(data.unmatched) ? data.unmatched : []);
+                const unavailableItems = rawUnavailable.map(u => String(u)).filter(s => s.trim() !== '');
 
                 data.items.forEach(parsed => {
                     const p = catalog[parsed.product_id];
@@ -1664,8 +1653,6 @@
 
                 showAiAssistantResultModal({
                     addedItems,
-                    detectedIntent: data.detected_intent || data.mode || 'direct',
-                    projectSummary: data.project_summary || '',
                     stockAdjustments,
                     unavailableItems
                 });
@@ -1694,7 +1681,7 @@
                 'error',
                 'Cart is Empty',
                 'Cannot complete checkout:',
-                ['Please click a product card or use Smart AI Assistant before checking out.']
+                ['Please click a product card or use Smart AI Order Parser before checking out.']
             );
             return false;
         }

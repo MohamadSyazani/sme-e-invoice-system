@@ -13,16 +13,6 @@
     </a>
 </div>
 
-@if(session('success'))
-    <div class="alert alert-success border-0 rounded-4 shadow-sm fw-semibold py-2 px-3 small mb-3">
-        <i class="bi bi-check-circle-fill me-1"></i> {{ session('success') }}
-    </div>
-@endif
-@if(session('error'))
-    <div class="alert alert-danger border-0 rounded-4 shadow-sm fw-semibold py-2 px-3 small mb-3">
-        <i class="bi bi-exclamation-circle-fill me-1"></i> {{ session('error') }}
-    </div>
-@endif
 @if($errors->any())
     <div class="alert alert-danger border-0 rounded-4 shadow-sm fw-semibold py-2 px-3 small mb-3">
         <i class="bi bi-exclamation-circle-fill me-1"></i> {{ $errors->first() }}

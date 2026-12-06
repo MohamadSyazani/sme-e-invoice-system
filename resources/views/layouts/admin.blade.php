@@ -29,7 +29,7 @@
             color: var(--text-main);
             min-height: 100vh;
             padding: 1.25rem;
-            overflow-x: hidden;
+            overflow-x: clip;
         }
 
         /* Outer App Shell */
@@ -39,7 +39,7 @@
             min-height: calc(100vh - 2.5rem);
             box-shadow: 0 20px 50px rgba(15, 23, 42, 0.06);
             display: flex;
-            overflow: hidden;
+            overflow: clip;
             border: 4px solid rgba(255, 255, 255, 0.65);
         }
 
@@ -49,10 +49,18 @@
             background-color: var(--surface-white);
             display: flex;
             flex-direction: column;
-            justify-content: space-between;
             padding: 1.5rem 1rem;
             flex-shrink: 0;
             border-right: 1px solid var(--border-soft);
+        }
+
+        @media (min-width: 992px) {
+            .app-sidebar {
+                position: sticky;
+                top: 0;
+                height: 100vh;
+                align-self: flex-start;
+            }
         }
 
         .sidebar-brand {
@@ -64,8 +72,16 @@
             background-color: #F8FAFC;
             color: var(--text-main);
             text-decoration: none;
-            margin-bottom: 1.5rem;
+            margin-bottom: 1rem;
+            flex-shrink: 0;
             box-shadow: 0 4px 12px rgba(15, 23, 42, 0.04);
+        }
+
+        .sidebar-scroll {
+            flex: 1 1 auto;
+            overflow-y: auto;
+            min-height: 0;
+            padding-right: 0.15rem;
         }
 
         .sidebar-brand-icon {
@@ -140,6 +156,8 @@
         .sidebar-footer {
             border-top: 1px solid var(--border-soft);
             padding-top: 1rem;
+            margin-top: 0.75rem;
+            flex-shrink: 0;
             display: flex;
             flex-direction: column;
             gap: 0.5rem;
@@ -224,7 +242,7 @@
             color: #FFFFFF;
         }
 
-        @media (max-width: 767.98px) {
+        @media (max-width: 991.98px) {
             body { padding: 0; }
             .app-shell { border-radius: 0; border: none; min-height: 100vh; }
         }
@@ -248,20 +266,20 @@
 
 <div class="app-shell">
     <!-- Consolidated Left Navigation Sidebar -->
-    <aside class="app-sidebar d-none d-md-flex d-print-none" aria-label="Primary Sidebar">
-        <div>
-            <a href="{{ $isOwnerUser ? route('dashboard') : route('pos') }}" class="sidebar-brand" title="SME Hardware Hub">
-                <span class="sidebar-brand-icon">
-                    <i class="bi bi-grid-fill"></i>
-                </span>
-                <div class="min-w-0">
-                    <div class="fw-bold text-truncate" style="font-size: 0.88rem;">SME Hardware Hub</div>
-                    <small class="text-muted d-block text-truncate" style="font-size: 0.7rem;">
-                        {{ Auth::user()->name ?? 'Terminal' }} • {{ Auth::user()->role ?? 'STAFF' }}
-                    </small>
-                </div>
-            </a>
+    <aside class="app-sidebar d-none d-lg-flex d-print-none" aria-label="Primary Sidebar">
+        <a href="{{ $isOwnerUser ? route('dashboard') : route('pos') }}" class="sidebar-brand" title="SME Hardware Hub">
+            <span class="sidebar-brand-icon">
+                <i class="bi bi-grid-fill"></i>
+            </span>
+            <div class="min-w-0">
+                <div class="fw-bold text-truncate" style="font-size: 0.88rem;">SME Hardware Hub</div>
+                <small class="text-muted d-block text-truncate" style="font-size: 0.7rem;">
+                    {{ Auth::user()->name ?? 'Terminal' }} • {{ Auth::user()->role ?? 'STAFF' }}
+                </small>
+            </div>
+        </a>
 
+        <div class="sidebar-scroll">
             <div class="sidebar-heading">Daily Operations</div>
             <ul class="sidebar-nav">
                 @if($isOwnerUser)
@@ -314,6 +332,19 @@
                         </span>
                     </a>
                 </li>
+
+                @if(! $isOwnerUser)
+                <li>
+                    <a href="{{ route('products.index') }}"
+                       class="sidebar-link {{ $inventoryModuleActive ? 'active' : '' }}"
+                       title="Product Catalog (Read-Only)">
+                        <span class="sidebar-link-main">
+                            <i class="bi bi-box-seam"></i>
+                            <span>Product Catalog</span>
+                        </span>
+                    </a>
+                </li>
+                @endif
             </ul>
 
             @if($isOwnerUser)
@@ -361,7 +392,7 @@
     <!-- Main Workspace -->
     <div class="flex-grow-1 d-flex flex-column min-w-0">
         <!-- Mobile Top Bar -->
-        <div class="d-flex d-md-none justify-content-between align-items-center bg-white p-3 border-bottom d-print-none">
+        <div class="d-flex d-lg-none justify-content-between align-items-center bg-white p-3 border-bottom d-print-none">
             <span class="fw-bold"><i class="bi bi-grid-fill text-primary me-2"></i>Hardware Hub</span>
             <button class="btn btn-sm btn-light border" data-bs-toggle="offcanvas" data-bs-target="#mobileMenu" title="Open Navigation Menu">
                 <i class="bi bi-list fs-5"></i>
@@ -409,6 +440,13 @@
                         <i class="bi bi-people me-2"></i>Customers
                     </a>
                 </li>
+                @if(! $isOwnerUser)
+                <li class="nav-item">
+                    <a href="{{ route('products.index') }}" class="nav-link text-dark fw-semibold {{ $inventoryModuleActive ? 'bg-light rounded-3 text-primary' : '' }}">
+                        <i class="bi bi-box-seam me-2"></i>Product Catalog
+                    </a>
+                </li>
+                @endif
             </ul>
 
             @if($isOwnerUser)
@@ -480,6 +518,62 @@
     </div>
 </div>
 
+<!-- Unified Action Confirmation Modal -->
+<div class="modal fade d-print-none" id="appConfirmModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 420px;">
+        <div class="modal-content border-0 shadow" style="border-radius: 22px;">
+            <div class="modal-body p-4 text-center">
+                <div id="appConfirmIconBadge" class="mx-auto mb-3 d-flex align-items-center justify-content-center rounded-circle"
+                     style="width: 56px; height: 56px; background-color: #FEE2E2; color: #DC2626; font-size: 1.5rem;">
+                    <i id="appConfirmIcon" class="bi bi-exclamation-triangle-fill"></i>
+                </div>
+
+                <h6 class="fw-bold mb-1" id="appConfirmModalTitle">Confirm Action</h6>
+                <p class="text-muted small mb-4" id="appConfirmModalMessage">Are you sure you want to continue?</p>
+
+                <div class="d-flex gap-2 justify-content-center">
+                    <button type="button" class="btn btn-light border flex-grow-1" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" id="appConfirmProceedBtn" class="btn btn-danger flex-grow-1 fw-bold">Confirm</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@php
+    $feedbackSuccess = session('success');
+    $feedbackError = session('error');
+    $feedbackType = $feedbackError ? 'error' : ($feedbackSuccess ? 'success' : null);
+    $feedbackMessage = $feedbackError ?: $feedbackSuccess;
+@endphp
+
+@if($feedbackType && is_string($feedbackMessage) && trim($feedbackMessage) !== '')
+<!-- Unified Action Feedback Modal -->
+<div class="modal fade d-print-none" id="appFeedbackModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" style="max-width: 420px;">
+        <div class="modal-content border-0 shadow" style="border-radius: 22px;">
+            <div class="modal-body p-4 text-center">
+                <div class="mx-auto mb-3 d-flex align-items-center justify-content-center rounded-circle"
+                     style="width: 56px; height: 56px; font-size: 1.65rem; {{ $feedbackType === 'error' ? 'background-color: #FEE2E2; color: #DC2626;' : 'background-color: #DCFCE7; color: #16A34A;' }}">
+                    <i class="bi {{ $feedbackType === 'error' ? 'bi-exclamation-circle-fill' : 'bi-check-circle-fill' }}"></i>
+                </div>
+
+                <h6 class="fw-bold mb-1" id="appFeedbackModalTitle">
+                    {{ $feedbackType === 'error' ? 'Action Blocked' : 'Action Successful' }}
+                </h6>
+                <p class="text-muted small mb-4" id="appFeedbackModalMessage">{{ $feedbackMessage }}</p>
+
+                <button type="button"
+                        class="btn {{ $feedbackType === 'error' ? 'btn-danger' : 'btn-primary' }} fw-bold px-4 w-100"
+                        data-bs-dismiss="modal">
+                    OK
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+@endif
+
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 <script>
     function triggerSecondLogoutConfirm() {
@@ -502,6 +596,106 @@
         document.getElementById('btn-logout-step1').classList.remove('d-none');
         document.getElementById('btn-logout-step2').classList.add('d-none');
     });
+
+    (function () {
+        const confirmModalEl = document.getElementById('appConfirmModal');
+        const confirmTitleEl = document.getElementById('appConfirmModalTitle');
+        const confirmMessageEl = document.getElementById('appConfirmModalMessage');
+        const confirmProceedBtn = document.getElementById('appConfirmProceedBtn');
+        const confirmBadgeEl = document.getElementById('appConfirmIconBadge');
+        const confirmIconEl = document.getElementById('appConfirmIcon');
+
+        let pendingConfirmForm = null;
+
+        const variantStyles = {
+            danger: {
+                badgeBg: '#FEE2E2',
+                badgeColor: '#DC2626',
+                iconClass: 'bi bi-exclamation-triangle-fill',
+                btnClass: 'btn btn-danger flex-grow-1 fw-bold',
+            },
+            warning: {
+                badgeBg: '#FEF3C7',
+                badgeColor: '#D97706',
+                iconClass: 'bi bi-exclamation-circle-fill',
+                btnClass: 'btn btn-warning text-dark flex-grow-1 fw-bold',
+            },
+            primary: {
+                badgeBg: '#DBEAFE',
+                badgeColor: '#1D4ED8',
+                iconClass: 'bi bi-question-circle-fill',
+                btnClass: 'btn btn-primary flex-grow-1 fw-bold',
+            },
+        };
+
+        document.addEventListener('submit', function (event) {
+            const form = event.target;
+            if (!(form instanceof HTMLFormElement) || !form.hasAttribute('data-confirm-message')) {
+                return;
+            }
+
+            if (form.dataset.confirmBypassed === '1') {
+                return;
+            }
+
+            if (!confirmModalEl || typeof bootstrap === 'undefined') {
+                return;
+            }
+
+            event.preventDefault();
+            pendingConfirmForm = form;
+
+            const title = form.getAttribute('data-confirm-title') || 'Confirm Action';
+            const message = form.getAttribute('data-confirm-message') || 'Are you sure you want to continue?';
+            const buttonLabel = form.getAttribute('data-confirm-button') || 'Confirm';
+            const variantKey = form.getAttribute('data-confirm-variant') || 'danger';
+            const style = variantStyles[variantKey] || variantStyles.danger;
+
+            if (confirmTitleEl) {
+                confirmTitleEl.textContent = title;
+            }
+            if (confirmMessageEl) {
+                confirmMessageEl.textContent = message;
+            }
+            if (confirmProceedBtn) {
+                confirmProceedBtn.textContent = buttonLabel;
+                confirmProceedBtn.className = style.btnClass;
+            }
+            if (confirmBadgeEl) {
+                confirmBadgeEl.style.backgroundColor = style.badgeBg;
+                confirmBadgeEl.style.color = style.badgeColor;
+            }
+            if (confirmIconEl) {
+                confirmIconEl.className = style.iconClass;
+            }
+
+            bootstrap.Modal.getOrCreateInstance(confirmModalEl).show();
+        });
+
+        confirmProceedBtn?.addEventListener('click', function () {
+            if (!pendingConfirmForm) {
+                return;
+            }
+
+            const formToSubmit = pendingConfirmForm;
+            pendingConfirmForm = null;
+            formToSubmit.dataset.confirmBypassed = '1';
+
+            bootstrap.Modal.getOrCreateInstance(confirmModalEl).hide();
+            HTMLFormElement.prototype.submit.call(formToSubmit);
+        });
+
+        confirmModalEl?.addEventListener('hidden.bs.modal', function () {
+            pendingConfirmForm = null;
+        });
+
+        document.addEventListener('DOMContentLoaded', function () {
+            const feedbackModalEl = document.getElementById('appFeedbackModal');
+            if (feedbackModalEl && typeof bootstrap !== 'undefined') {
+                bootstrap.Modal.getOrCreateInstance(feedbackModalEl).show();
+            }
+        });
+    })();
 </script>
 </body>
 </html>

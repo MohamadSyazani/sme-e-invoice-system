@@ -26,7 +26,7 @@ class ProfileController extends Controller
             'name' => trim((string) $validated['name']),
         ]);
 
-        return redirect()->route('profile.edit')->with('success', 'Your profile name was updated.');
+        return redirect()->route('profile.edit')->with('success', 'Profile updated successfully.');
     }
 
     public function updatePassword(Request $request): RedirectResponse
@@ -44,7 +44,7 @@ class ProfileController extends Controller
 
         $request->session()->regenerate();
 
-        return redirect()->route($user->role === 'OWNER' ? 'dashboard' : 'pos')
-            ->with('success', 'Your password was updated successfully.');
+        return redirect()->route('profile.edit')
+            ->with('success', 'Password updated successfully.');
     }
 }

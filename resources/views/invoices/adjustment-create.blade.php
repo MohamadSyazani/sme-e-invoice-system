@@ -11,15 +11,15 @@
     </a>
 </div>
 
-@if(session('error'))
-    <div class="alert alert-danger border-0 rounded-4 shadow-sm fw-semibold py-2 px-3 small mb-3">
-        <i class="bi bi-exclamation-circle-fill me-1"></i> {{ session('error') }}
-    </div>
-@endif
-@if($errors->any())
+@php
+    $inlineErrors = collect($errors->all())
+        ->reject(fn ($message) => is_string(session('error')) && $message === session('error'))
+        ->values();
+@endphp
+@if($inlineErrors->isNotEmpty())
     <div class="alert alert-danger border-0 rounded-4 shadow-sm fw-semibold py-2 px-3 small mb-3">
         <ul class="mb-0 ps-3">
-            @foreach($errors->all() as $error)
+            @foreach($inlineErrors as $error)
                 <li>{{ $error }}</li>
             @endforeach
         </ul>

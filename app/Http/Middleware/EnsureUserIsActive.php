@@ -32,8 +32,7 @@ class EnsureUserIsActive
             }
 
             return redirect()->route('login')
-                ->with('error', 'Your account is inactive. Please contact the shop owner.')
-                ->withErrors(['username' => 'Your account is inactive. Please contact the shop owner.']);
+                ->with('error', 'Your account is inactive. Please contact the shop owner.');
         }
 
         return $next($request);

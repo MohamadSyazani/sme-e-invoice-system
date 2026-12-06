@@ -121,19 +121,9 @@
     @endif
 </div>
 
-@if(session('success'))
-    <div class="alert alert-success border-0 rounded-4 shadow-sm fw-semibold py-2 px-3 small mb-3">
-        <i class="bi bi-check-circle-fill me-1"></i> {{ session('success') }}
-    </div>
-@endif
 @if(session('margin_warning'))
     <div class="alert alert-warning border-0 rounded-4 shadow-sm fw-semibold py-2 px-3 small mb-3">
         <i class="bi bi-exclamation-octagon-fill text-danger me-2"></i> {{ session('margin_warning') }}
-    </div>
-@endif
-@if(session('error'))
-    <div class="alert alert-danger border-0 rounded-4 shadow-sm fw-semibold py-2 px-3 small mb-3">
-        <i class="bi bi-exclamation-circle-fill me-1"></i> {{ session('error') }}
     </div>
 @endif
 
@@ -264,14 +254,26 @@
                                         onclick="openGrnModal(this)">
                                     <i class="bi bi-truck me-1"></i> GRN Stock-In
                                 </button>
-                                <form action="{{ route('products.archive', $product->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Archive this product?');">
+                                <form action="{{ route('products.archive', $product->id) }}"
+                                      method="POST"
+                                      class="d-inline"
+                                      data-confirm-title="Archive Product SKU?"
+                                      data-confirm-message="Archive {{ $product->name }} ({{ $product->sku }})? It will be hidden from active POS sales until restored."
+                                      data-confirm-button="Archive Product"
+                                      data-confirm-variant="danger">
                                     @csrf
                                     <button type="submit" class="btn btn-sm btn-light border text-danger" title="Archive">
                                         <i class="bi bi-archive"></i>
                                     </button>
                                 </form>
                             @else
-                                <form action="{{ route('products.restore', $product->id) }}" method="POST" class="d-inline">
+                                <form action="{{ route('products.restore', $product->id) }}"
+                                      method="POST"
+                                      class="d-inline"
+                                      data-confirm-title="Restore Product SKU?"
+                                      data-confirm-message="Restore {{ $product->name }} ({{ $product->sku }}) to active inventory?"
+                                      data-confirm-button="Restore SKU"
+                                      data-confirm-variant="primary">
                                     @csrf
                                     <button type="submit" class="btn btn-sm btn-light border text-success fw-semibold" title="Restore SKU">
                                         <i class="bi bi-arrow-counterclockwise me-1"></i> Restore
@@ -382,6 +384,7 @@
         }
     }
 
+@if($canManageInventory)
     function openGrnModal(btnEl) {
         document.getElementById('grnRestockForm').action = btnEl.dataset.action;
         document.getElementById('grnModalName').innerText = btnEl.dataset.name;
@@ -393,5 +396,6 @@
         const modal = new bootstrap.Modal(document.getElementById('grnRestockModal'));
         modal.show();
     }
+@endif
 </script>
 @endsection

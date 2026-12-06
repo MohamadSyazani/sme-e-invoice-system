@@ -247,4 +247,44 @@ class AuthAndSecurityHardeningTest extends TestCase
         $this->assertSame($beforeCount, $afterCount);
         Log::shouldHaveReceived('error')->once();
     }
+
+    public function test_profile_password_update_stays_on_profile_with_success_popup_and_unlocks_navigation(): void
+    {
+        $cashier = User::factory()->create([
+            'username' => 'forced_cashier',
+            'password' => Hash::make('InitPass123'),
+            'role' => 'CASHIER',
+            'status' => 'ACTIVE',
+            'must_change_password' => true,
+        ]);
+
+        $response = $this->actingAs($cashier)
+            ->from(route('profile.edit'))
+            ->put(route('profile.password'), [
+                'current_password' => 'InitPass123',
+                'password' => 'NewPass1234',
+                'password_confirmation' => 'NewPass1234',
+            ])
+            ->assertRedirect(route('profile.edit'))
+            ->assertSessionHas('success', 'Password updated successfully.');
+
+        $this->assertFalse($cashier->fresh()->must_change_password);
+
+        $profileHtml = $this->actingAs($cashier->fresh())
+            ->withSession(['success' => 'Password updated successfully.'])
+            ->get(route('profile.edit'))
+            ->assertOk()
+            ->assertSee('id="appFeedbackModal"', false)
+            ->assertSee('Password updated successfully.')
+            ->assertDontSee('Password Update Required')
+            ->getContent();
+
+        $this->assertSame(1, substr_count($profileHtml, 'Password updated successfully.'));
+
+        // After viewing /profile once, flash does not bleed onto /pos and navigation is unlocked
+        $this->actingAs($cashier->fresh())
+            ->get(route('pos'))
+            ->assertOk()
+            ->assertDontSee('Password updated successfully.');
+    }
 }

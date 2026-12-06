@@ -178,9 +178,13 @@ class PosCheckoutComplianceTest extends TestCase
             ->get(route('pos'))
             ->assertOk();
 
-        $response->assertSee('Smart AI Assistant')
+        $response->assertSee('Smart AI Order Parser')
             ->assertSee('5 beg simen, 2 paip PVC')
-            ->assertSee('Baiki paip sinki bocor dan cat bilik')
+            ->assertSee('10 kotak skru, 2 tong cat putih')
+            ->assertSee('Paste WhatsApp/walk-in order')
+            ->assertDontSee('Baiki paip sinki bocor')
+            ->assertDontSee('describe a repair job')
+            ->assertDontSee('projectSummary')
             ->assertSee('Walk-In Sale (No ID Needed)')
             ->assertSee('+ Link Member / Contractor')
             ->assertSee('Need an e-Invoice? Walk-in buyers can scan the receipt QR later.')

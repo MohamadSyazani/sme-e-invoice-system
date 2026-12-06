@@ -2,11 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ConsolidatedBatch;
 use App\Models\FailedLoginAttempt;
+use App\Models\Order;
+use App\Models\ShopExpense;
 use App\Models\User;
 use App\Models\UserLoginLog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
@@ -41,7 +45,7 @@ class StaffController extends Controller
         $user->password = Hash::make($request->password);
         $user->role = $request->role;
         $user->status = 'ACTIVE';
-        $user->must_change_password = false;
+        $user->must_change_password = true;
         $user->save();
 
         return back()->with('success', "Staff account '{$user->username}' created successfully.");
@@ -57,13 +61,17 @@ class StaffController extends Controller
         ]);
 
         if ((int) $user->id === Auth::id() && $validated['role'] !== 'OWNER') {
-            return back()->withErrors(['error' => 'You cannot demote your own active Owner account.']);
+            $message = 'You cannot demote your own active Owner account.';
+
+            return back()->withErrors(['error' => $message])->with('error', $message);
         }
 
         if ($user->role === 'OWNER' && $user->status === 'ACTIVE' && $validated['role'] !== 'OWNER') {
             $activeOwnerCount = User::where('role', 'OWNER')->where('status', 'ACTIVE')->count();
             if ($activeOwnerCount <= 1) {
-                return back()->withErrors(['error' => 'Cannot demote the last active Owner account.']);
+                $message = 'Cannot demote the last active Owner account.';
+
+                return back()->withErrors(['error' => $message])->with('error', $message);
             }
         }
 
@@ -84,7 +92,9 @@ class StaffController extends Controller
     public function toggleStatus(User $user)
     {
         if ((int) $user->id === Auth::id()) {
-            return back()->withErrors(['error' => 'You cannot deactivate or toggle your own active account.']);
+            $message = 'You cannot deactivate or toggle your own active account.';
+
+            return back()->withErrors(['error' => $message])->with('error', $message);
         }
 
         $nextStatus = $user->status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE';
@@ -92,7 +102,9 @@ class StaffController extends Controller
         if ($nextStatus === 'INACTIVE' && $user->role === 'OWNER') {
             $activeOwnerCount = User::where('role', 'OWNER')->where('status', 'ACTIVE')->count();
             if ($activeOwnerCount <= 1) {
-                return back()->withErrors(['error' => 'Cannot deactivate the last active Owner account.']);
+                $message = 'Cannot deactivate the last active Owner account.';
+
+                return back()->withErrors(['error' => $message])->with('error', $message);
             }
         }
 
@@ -108,19 +120,38 @@ class StaffController extends Controller
         $user = User::findOrFail($id);
 
         if ((int) $user->id === Auth::id()) {
-            return back()->withErrors(['error' => 'You cannot deactivate your own active account.']);
+            return back()->with('error', 'You cannot delete your own active account.');
         }
 
         if ($user->role === 'OWNER' && $user->status === 'ACTIVE') {
             $activeOwnerCount = User::where('role', 'OWNER')->where('status', 'ACTIVE')->count();
             if ($activeOwnerCount <= 1) {
-                return back()->withErrors(['error' => 'Cannot deactivate the last active Owner account.']);
+                return back()->with('error', 'Cannot delete the last active Owner account.');
             }
         }
 
-        $user->update(['status' => 'INACTIVE']);
+        if (Order::where('user_id', $user->id)->exists()) {
+            return back()->with(
+                'error',
+                'Cannot permanently delete this staff member because they have recorded orders/e-Invoices required for LHDN audit retention. Use Deactivate instead.'
+            );
+        }
 
-        return back()->with('success', "Staff account '{$user->username}' deactivated.");
+        if (ShopExpense::where('recorded_by', $user->id)->exists()) {
+            return back()->with(
+                'error',
+                'Cannot permanently delete this staff member because they have recorded shop expenses required for financial audit retention. Use Deactivate instead.'
+            );
+        }
+
+        DB::transaction(function () use ($user): void {
+            UserLoginLog::where('user_id', $user->id)->delete();
+            FailedLoginAttempt::where('user_id', $user->id)->update(['user_id' => null]);
+            ConsolidatedBatch::where('submitted_by', $user->id)->update(['submitted_by' => null]);
+            $user->delete();
+        });
+
+        return back()->with('success', 'Staff account permanently deleted.');
     }
 
     public function auditReport(Request $request)

@@ -9,6 +9,7 @@ use App\Models\SupplierProfile;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -222,5 +223,90 @@ class MockMyInvoisLifecycleTest extends TestCase
             ]);
 
         $this->assertSame('VALID', $expiredOrder->fresh()->lhdn_status);
+    }
+
+    public function test_invalid_and_draft_invoices_skip_telegram_dispatch_on_checkout_and_manual_send(): void
+    {
+        $this->assertSame('', (string) config('services.telegram.bot_token'));
+        $this->assertSame('', (string) config('services.telegram.default_chat_id'));
+
+        config([
+            'services.telegram.bot_token' => 'test-tg-token',
+            'services.telegram.default_chat_id' => '999888777',
+        ]);
+        Http::fake();
+
+        $owner = User::factory()->owner()->create();
+        $buyer = $this->seedTaxReadyBuyer();
+        $product = $this->seedProduct();
+
+        SupplierProfile::create([
+            'company_name' => 'SME Hardware Hub Sdn Bhd',
+            'lhdn_tin' => 'C2584910200',
+            'brn_ssm' => '202401012345',
+            'msic_code' => '47520',
+            'business_activity' => 'Hardware retail',
+            'address' => '18 Jalan Perusahaan',
+            'postcode' => '70450',
+            'city' => 'Seremban',
+            'state_code' => '05',
+            'phone' => '06-6778899',
+            'email' => 'tax@sme.my',
+            'default_sst_rate' => 0.00,
+            'einvoice_auto_threshold' => 100.00,
+            'simulate_validation_error' => true,
+            'simulated_error_code' => 'ERR_INVALID_BUYER_TIN',
+        ]);
+
+        // INVALID e-Invoice checkout must skip Telegram dispatch
+        $this->actingAs($owner)
+            ->post(route('pos.checkout'), [
+                'customer_id' => $buyer->id,
+                'cart_data' => json_encode([
+                    ['id' => $product->id, 'qty' => 2, 'price' => 22.00, 'sale_mode' => 'BASE'],
+                ]),
+                'invoice_type' => 'LHDN_EINVOICE',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('error');
+
+        $invalidOrder = Order::firstOrFail();
+        $this->assertSame('INVALID', $invalidOrder->lhdn_status);
+        $this->assertSame(0, (int) $invalidOrder->telegram_dispatch_count);
+        Http::assertNothingSent();
+
+        // Manual Telegram send on INVALID e-Invoice is also blocked
+        $this->actingAs($owner)
+            ->from(route('invoice.show', $invalidOrder->id))
+            ->post(route('invoice.telegram', $invalidOrder->id), [
+                'telegram_chat_id' => '123456789',
+            ])
+            ->assertRedirect(route('invoice.show', $invalidOrder->id))
+            ->assertSessionHas('error');
+        Http::assertNothingSent();
+
+        // Manual Telegram send on DRAFT e-Invoice is also blocked
+        $this->actingAs($owner)
+            ->post(route('pos.checkout'), [
+                'customer_id' => $buyer->id,
+                'cart_data' => json_encode([
+                    ['id' => $product->id, 'qty' => 1, 'price' => 22.00, 'sale_mode' => 'BASE'],
+                ]),
+                'save_as_draft' => '1',
+                'invoice_type' => 'LHDN_EINVOICE',
+            ])
+            ->assertRedirect();
+
+        $draftOrder = Order::orderByDesc('id')->firstOrFail();
+        $this->assertSame('DRAFT', $draftOrder->lhdn_status);
+
+        $this->actingAs($owner)
+            ->from(route('invoice.show', $draftOrder->id))
+            ->post(route('invoice.telegram', $draftOrder->id), [
+                'telegram_chat_id' => '123456789',
+            ])
+            ->assertRedirect(route('invoice.show', $draftOrder->id))
+            ->assertSessionHas('error');
+        Http::assertNothingSent();
     }
 }

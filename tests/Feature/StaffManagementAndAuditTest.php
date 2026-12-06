@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\FailedLoginAttempt;
 use App\Models\Order;
 use App\Models\User;
 use App\Models\UserLoginLog;
@@ -21,7 +22,7 @@ class StaffManagementAndAuditTest extends TestCase
         $this->assertSame(':memory:', config('database.connections.sqlite.database'));
     }
 
-    public function test_owner_can_edit_toggle_status_and_soft_deactivate_staff_with_orders(): void
+    public function test_owner_can_create_edit_toggle_status_and_safely_delete_or_retain_staff(): void
     {
         $owner = User::factory()->owner()->create(['username' => 'main_owner']);
         $cashier = User::factory()->create([
@@ -32,7 +33,35 @@ class StaffManagementAndAuditTest extends TestCase
             'status' => 'ACTIVE',
         ]);
 
-        // Give cashier an order so hard-delete would have failed FK constraints
+        // Creating a new clean staff account flashes success
+        $this->actingAs($owner)
+            ->from(route('staff.index'))
+            ->post(route('staff.store'), [
+                'name' => 'Clean Cashier',
+                'username' => 'clean_cashier',
+                'password' => 'CleanPass123',
+                'role' => 'CASHIER',
+            ])
+            ->assertRedirect(route('staff.index'))
+            ->assertSessionHas('success', "Staff account 'clean_cashier' created successfully.");
+
+        $cleanCashier = User::where('username', 'clean_cashier')->firstOrFail();
+
+        UserLoginLog::create([
+            'user_id' => $cleanCashier->id,
+            'login_at' => now(),
+            'ip_address' => '127.0.0.1',
+            'user_agent' => 'Chrome',
+        ]);
+        FailedLoginAttempt::create([
+            'username' => 'clean_cashier',
+            'user_id' => $cleanCashier->id,
+            'reason' => FailedLoginAttempt::REASON_WRONG_PASSWORD,
+            'ip_address' => '127.0.0.1',
+            'attempted_at' => now(),
+        ]);
+
+        // Give $cashier an order so permanent deletion must be blocked for LHDN audit retention
         Order::create([
             'user_id' => $cashier->id,
             'customer_id' => null,
@@ -61,39 +90,59 @@ class StaffManagementAndAuditTest extends TestCase
         $this->assertSame('ali_senior', $cashier->username);
         $this->assertTrue(Hash::check('newpass123', $cashier->password));
 
-        // Toggle status to INACTIVE and back to ACTIVE
+        // Toggle status to INACTIVE and back to ACTIVE with clear flash messages
         $this->actingAs($owner)
             ->patch(route('staff.toggle-status', $cashier->id))
-            ->assertRedirect();
+            ->assertRedirect()
+            ->assertSessionHas('success', "Staff account 'ali_senior' deactivated.");
         $this->assertSame('INACTIVE', $cashier->fresh()->status);
 
         $this->actingAs($owner)
             ->patch(route('staff.toggle-status', $cashier->id))
-            ->assertRedirect();
+            ->assertRedirect()
+            ->assertSessionHas('success', "Staff account 'ali_senior' reactivated.");
         $this->assertSame('ACTIVE', $cashier->fresh()->status);
 
-        // Soft-deactivate via DELETE /staff/{id} succeeds even with historical orders
+        // Deleting staff with linked orders is blocked and preserves the account
         $this->actingAs($owner)
             ->delete(route('staff.destroy', $cashier->id))
-            ->assertRedirect();
+            ->assertRedirect()
+            ->assertSessionHas(
+                'error',
+                'Cannot permanently delete this staff member because they have recorded orders/e-Invoices required for LHDN audit retention. Use Deactivate instead.'
+            );
 
         $this->assertDatabaseHas('users', [
             'id' => $cashier->id,
-            'status' => 'INACTIVE',
+            'status' => 'ACTIVE',
         ]);
 
-        // Owner cannot demote or deactivate own account
+        // Deleting staff with zero orders permanently removes the row from users
+        $this->actingAs($owner)
+            ->delete(route('staff.destroy', $cleanCashier->id))
+            ->assertRedirect()
+            ->assertSessionHas('success', 'Staff account permanently deleted.');
+
+        $this->assertDatabaseMissing('users', ['id' => $cleanCashier->id]);
+
+        // Owner cannot demote, deactivate, or delete own account
         $this->actingAs($owner)
             ->put(route('staff.update', $owner->id), [
                 'name' => $owner->name,
                 'username' => $owner->username,
                 'role' => 'CASHIER',
             ])
-            ->assertSessionHasErrors('error');
+            ->assertSessionHasErrors('error')
+            ->assertSessionHas('error');
 
         $this->actingAs($owner)
             ->patch(route('staff.toggle-status', $owner->id))
-            ->assertSessionHasErrors('error');
+            ->assertSessionHasErrors('error')
+            ->assertSessionHas('error');
+
+        $this->actingAs($owner)
+            ->delete(route('staff.destroy', $owner->id))
+            ->assertSessionHas('error', 'You cannot delete your own active account.');
 
         $this->assertSame('OWNER', $owner->fresh()->role);
         $this->assertSame('ACTIVE', $owner->fresh()->status);

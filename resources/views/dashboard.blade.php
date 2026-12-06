@@ -276,16 +276,6 @@
     }
 </style>
 
-@if(session('success'))
-    <div class="alert alert-success border-0 rounded-4 shadow-sm mb-3 py-2 px-3 small fw-semibold">
-        <i class="bi bi-check-circle-fill me-1"></i> {{ session('success') }}
-    </div>
-@endif
-@if(session('error'))
-    <div class="alert alert-danger border-0 rounded-4 shadow-sm mb-3 py-2 px-3 small fw-semibold">
-        <i class="bi bi-exclamation-circle-fill me-1"></i> {{ session('error') }}
-    </div>
-@endif
 @if($errors->any())
     <div class="alert alert-danger border-0 rounded-4 shadow-sm mb-3 py-2 px-3 small fw-semibold">
         <i class="bi bi-exclamation-circle-fill me-1"></i> {{ $errors->first() }}
@@ -664,7 +654,13 @@
                                             onclick="openEditExpenseModal(this)">
                                         <i class="bi bi-pencil"></i>
                                     </button>
-                                    <form action="{{ route('expenses.destroy', $exp->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Delete this operating expense?')">
+                                    <form action="{{ route('expenses.destroy', $exp->id) }}"
+                                          method="POST"
+                                          class="d-inline"
+                                          data-confirm-title="Delete Operating Expense?"
+                                          data-confirm-message="Permanently delete this operating expense ({{ $exp->description }})? This will immediately recalculate your Net Profit."
+                                          data-confirm-button="Delete Expense"
+                                          data-confirm-variant="danger">
                                         @csrf
                                         @method('DELETE')
                                         <button type="submit" class="btn btn-sm btn-light border text-danger px-2 py-1" title="Delete Expense">

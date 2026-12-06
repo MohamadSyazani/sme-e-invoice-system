@@ -44,9 +44,30 @@ class UnifiedSecurityAndCatalogTest extends TestCase
         $this->actingAs($cashier)
             ->get(route('pos'))
             ->assertRedirect(route('login'))
-            ->assertSessionHas('error', 'Your account is inactive. Please contact the shop owner.');
+            ->assertSessionHas('error', 'Your account is inactive. Please contact the shop owner.')
+            ->assertSessionHasNoErrors();
 
         $this->assertGuest();
+
+        $followed = $this->actingAs($cashier)
+            ->followingRedirects()
+            ->get(route('pos'))
+            ->assertOk();
+
+        $this->assertSame(
+            1,
+            substr_count($followed->getContent(), 'Your account is inactive. Please contact the shop owner.')
+        );
+
+        // Even if both session('error') and validation $errors contain the same message, render it once
+        $duplicateAlertHtml = $this->withSession(['error' => 'Your account is inactive. Please contact the shop owner.'])
+            ->withViewErrors(['username' => 'Your account is inactive. Please contact the shop owner.'])
+            ->view('auth.login', ['retryAfter' => 0, 'lockedUsername' => null]);
+
+        $this->assertSame(
+            1,
+            substr_count((string) $duplicateAlertHtml, 'Your account is inactive. Please contact the shop owner.')
+        );
 
         $this->actingAs($cashier)
             ->getJson(route('pos'))
@@ -184,18 +205,120 @@ class UnifiedSecurityAndCatalogTest extends TestCase
             ->assertRedirect(route('profile.edit'))
             ->assertSessionHasErrors('password');
 
-        // Valid letters + numbers password clears must_change_password and allows normal access
+        // Valid letters + numbers password clears must_change_password, stays on /profile, and unlocks access
         $this->actingAs($cashier)
             ->put(route('profile.password'), [
                 'current_password' => 'TempPass123',
                 'password' => 'SecureCashier99',
                 'password_confirmation' => 'SecureCashier99',
             ])
-            ->assertRedirect(route('pos'))
-            ->assertSessionHas('success');
+            ->assertRedirect(route('profile.edit'))
+            ->assertSessionHas('success', 'Password updated successfully.');
 
         $this->assertFalse($cashier->fresh()->must_change_password);
         $this->actingAs($cashier)->get(route('pos'))->assertOk();
+    }
+
+    public function test_new_staff_created_via_post_staff_must_change_password_on_first_login(): void
+    {
+        $owner = User::factory()->owner()->create([
+            'username' => 'owner_creator',
+            'password' => Hash::make('OwnerPass123'),
+            'must_change_password' => false,
+        ]);
+
+        $this->actingAs($owner)
+            ->from(route('staff.index'))
+            ->post(route('staff.store'), [
+                'name' => 'Fresh Cashier',
+                'username' => 'fresh_cashier',
+                'password' => 'InitPass123',
+                'role' => 'CASHIER',
+            ])
+            ->assertRedirect(route('staff.index'));
+
+        $this->actingAs($owner)
+            ->from(route('staff.index'))
+            ->post(route('staff.store'), [
+                'name' => 'Fresh Owner',
+                'username' => 'fresh_owner',
+                'password' => 'InitOwner123',
+                'role' => 'OWNER',
+            ])
+            ->assertRedirect(route('staff.index'));
+
+        $freshCashier = User::where('username', 'fresh_cashier')->firstOrFail();
+        $freshOwner = User::where('username', 'fresh_owner')->firstOrFail();
+
+        $this->assertTrue($freshCashier->must_change_password);
+        $this->assertTrue($freshOwner->must_change_password);
+
+        $this->post(route('logout'));
+
+        // New Cashier lands immediately on /profile on first login and is blocked from workspace routes
+        $this->post(route('login.submit'), [
+            'username' => 'fresh_cashier',
+            'password' => 'InitPass123',
+        ])->assertRedirect(route('profile.edit'))
+            ->assertSessionHas('warning', 'Please choose a new password before you continue.');
+
+        $this->actingAs($freshCashier)
+            ->get(route('profile.edit'))
+            ->assertOk()
+            ->assertSee('Please choose a new password before you continue.');
+
+        foreach ([
+            route('pos'),
+            route('dashboard'),
+            route('products.index'),
+            route('orders.index'),
+            route('customers.index'),
+        ] as $protectedUrl) {
+            $this->actingAs($freshCashier)
+                ->get($protectedUrl)
+                ->assertRedirect(route('profile.edit'));
+        }
+
+        $this->actingAs($freshCashier)
+            ->post(route('logout'))
+            ->assertRedirect(route('login'));
+        $this->assertGuest();
+
+        // New Owner also lands immediately on /profile on first login and is blocked from admin routes
+        $this->post(route('login.submit'), [
+            'username' => 'fresh_owner',
+            'password' => 'InitOwner123',
+        ])->assertRedirect(route('profile.edit'))
+            ->assertSessionHas('warning', 'Please choose a new password before you continue.');
+
+        foreach ([
+            route('dashboard'),
+            route('pos'),
+            route('staff.index'),
+            route('consolidation.index'),
+        ] as $ownerUrl) {
+            $this->actingAs($freshOwner)
+                ->get($ownerUrl)
+                ->assertRedirect(route('profile.edit'));
+        }
+
+        $this->post(route('logout'));
+
+        // Accounts created directly via User::create() use DB default false and log in normally
+        $directCashier = User::create([
+            'name' => 'Direct Cashier',
+            'username' => 'direct_cashier',
+            'password' => Hash::make('DirectPass123'),
+            'role' => 'CASHIER',
+            'status' => 'ACTIVE',
+        ]);
+
+        $this->assertFalse((bool) $directCashier->fresh()->must_change_password);
+
+        $this->post(route('login.submit'), [
+            'username' => 'direct_cashier',
+            'password' => 'DirectPass123',
+        ])->assertRedirect(route('pos'));
     }
 
     public function test_cashier_can_view_read_only_catalog_without_cost_prices_and_cannot_mutate(): void
@@ -228,6 +351,13 @@ class UnifiedSecurityAndCatalogTest extends TestCase
             'status' => 'ARCHIVED',
         ]);
 
+        $this->actingAs($cashier)
+            ->get(route('pos'))
+            ->assertOk()
+            ->assertSee('Product Catalog')
+            ->assertSee('href="'.route('products.index').'"', false)
+            ->assertDontSee('Settings &amp; Staff', false);
+
         $response = $this->actingAs($cashier)
             ->get(route('products.index'))
             ->assertOk()
@@ -236,6 +366,9 @@ class UnifiedSecurityAndCatalogTest extends TestCase
             ->assertSee('RM 24.50')
             ->assertDontSee('RM 13.77')
             ->assertDontSee('Supplier Cost')
+            ->assertDontSee('Floor Lock')
+            ->assertDontSee('Valuation &amp; Tax Report', false)
+            ->assertDontSee('Add New Hardware SKU')
             ->assertDontSee('GRN Stock-In')
             ->assertDontSee('Secret Archived SKU');
 
@@ -246,6 +379,8 @@ class UnifiedSecurityAndCatalogTest extends TestCase
         // Owner-only product endpoints remain blocked for Cashiers
         $this->actingAs($cashier)->get(route('products.create'))->assertRedirect(route('pos'));
         $this->actingAs($cashier)->get(route('products.report'))->assertRedirect(route('pos'));
+        $this->actingAs($cashier)->get(route('products.edit', $active->id))->assertRedirect(route('pos'));
+        $this->actingAs($cashier)->putJson(route('products.update', $active->id), [])->assertStatus(403);
         $this->actingAs($cashier)->postJson(route('products.store'), [])->assertStatus(403);
         $this->actingAs($cashier)->postJson(route('products.restock', $active->id), [])->assertStatus(403);
         $this->actingAs($cashier)->postJson(route('products.archive', $active->id))->assertStatus(403);

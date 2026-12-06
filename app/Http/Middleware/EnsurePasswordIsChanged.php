@@ -15,7 +15,7 @@ class EnsurePasswordIsChanged
     {
         $user = $request->user();
 
-        if ($user && $user->must_change_password && ! $request->routeIs('profile.*', 'logout')) {
+        if ($user && $user->must_change_password && ! $request->routeIs('profile.edit', 'profile.update', 'profile.password', 'logout')) {
             if ($request->expectsJson() || $request->is('api/*')) {
                 return response()->json([
                     'status' => 'error',

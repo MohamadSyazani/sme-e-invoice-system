@@ -104,9 +104,25 @@
                     <small class="text-muted">Sign in to access your terminal</small>
                 </div>
 
-                @if (session('error'))
+                @php
+                    $alertErrors = collect([session('error')])
+                        ->merge($errors->all())
+                        ->filter(fn ($message) => is_string($message) && trim($message) !== '')
+                        ->unique()
+                        ->values();
+                @endphp
+
+                @if ($alertErrors->isNotEmpty())
                     <div class="alert alert-danger border-0 rounded-4 py-2 px-3 small fw-semibold mb-3 text-center">
-                        <i class="bi bi-exclamation-circle-fill me-1"></i>{{ session('error') }}
+                        @if ($alertErrors->count() === 1)
+                            <i class="bi bi-exclamation-circle-fill me-1"></i>{{ $alertErrors->first() }}
+                        @else
+                            <ul class="mb-0 list-unstyled">
+                                @foreach ($alertErrors as $error)
+                                    <li><i class="bi bi-exclamation-circle-fill me-1"></i>{{ $error }}</li>
+                                @endforeach
+                            </ul>
+                        @endif
                     </div>
                 @endif
 
@@ -121,16 +137,6 @@
                         <i class="bi bi-shield-lock-fill me-1"></i>
                         Too many failed attempts for this username. Please wait
                         <span id="lockout-countdown" class="fw-bold">{{ $retryAfter }}</span>s before trying again.
-                    </div>
-                @endif
-
-                @if ($errors->any())
-                    <div class="alert alert-danger border-0 rounded-4 py-2 px-3 small fw-semibold mb-3 text-center">
-                        <ul class="mb-0 list-unstyled">
-                            @foreach ($errors->all() as $error)
-                                <li><i class="bi bi-exclamation-circle-fill me-1"></i>{{ $error }}</li>
-                            @endforeach
-                        </ul>
                     </div>
                 @endif
 

@@ -125,14 +125,14 @@
     </div>
 </div>
 
-@if(session('success'))
-    <div class="alert alert-success border-0 rounded-4 shadow-sm fw-semibold py-2 px-3 small mb-3">
-        <i class="bi bi-check-circle-fill me-1"></i> {{ session('success') }}
-    </div>
-@endif
-@if($errors->any())
+@php
+    $inlineErrors = collect($errors->all())
+        ->reject(fn ($message) => is_string(session('error')) && $message === session('error'))
+        ->values();
+@endphp
+@if($inlineErrors->isNotEmpty())
     <div class="alert alert-danger border-0 rounded-4 shadow-sm fw-semibold py-2 px-3 small mb-3">
-        <i class="bi bi-exclamation-circle-fill me-1"></i> {{ $errors->first() }}
+        <i class="bi bi-exclamation-circle-fill me-1"></i> {{ $inlineErrors->first() }}
     </div>
 @endif
 
@@ -298,18 +298,30 @@
                         @endif
 
                         @if(Auth::user()->role === 'OWNER' && !$customer->isDefaultWalkIn())
-                            @if(($customer->status ?? 'ACTIVE') === 'ACTIVE')
-                                <form action="{{ route('customers.archive', $customer->id) }}" method="POST" class="d-inline" onsubmit="return confirm('Archive {{ addslashes($customer->name) }}?');">
-                                    @csrf
-                                    <button type="submit" class="btn btn-sm btn-light border text-danger" title="Archive Buyer">
-                                        <i class="bi bi-archive"></i>
-                                    </button>
-                                </form>
-                            @else
-                                <form action="{{ route('customers.restore', $customer->id) }}" method="POST" class="d-inline">
+                            @if(($customer->status ?? 'ACTIVE') === 'ARCHIVED')
+                                <form action="{{ route('customers.restore', $customer->id) }}"
+                                      method="POST"
+                                      class="d-inline"
+                                      data-confirm-title="Restore Customer Account?"
+                                      data-confirm-message="Restore {{ $customer->name }} to active POS selection?"
+                                      data-confirm-button="Restore Customer"
+                                      data-confirm-variant="primary">
                                     @csrf
                                     <button type="submit" class="btn btn-sm btn-light border text-success fw-semibold" title="Restore Buyer">
                                         <i class="bi bi-arrow-counterclockwise"></i>
+                                    </button>
+                                </form>
+                            @else
+                                <form action="{{ route('customers.archive', $customer->id) }}"
+                                      method="POST"
+                                      class="d-inline"
+                                      data-confirm-title="Archive Customer Account?"
+                                      data-confirm-message="Archive {{ $customer->name }}? They will be hidden from active POS selection until restored."
+                                      data-confirm-button="Archive Customer"
+                                      data-confirm-variant="danger">
+                                    @csrf
+                                    <button type="submit" class="btn btn-sm btn-light border text-danger" title="Archive Buyer">
+                                        <i class="bi bi-archive"></i>
                                     </button>
                                 </form>
                             @endif

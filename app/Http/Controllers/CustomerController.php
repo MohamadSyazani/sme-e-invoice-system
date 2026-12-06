@@ -115,11 +115,15 @@ class CustomerController extends Controller
     public function archive(Customer $customer)
     {
         if ($customer->isDefaultWalkIn()) {
-            return back()->withErrors(['error' => 'The default Walk-In Customer account cannot be archived.']);
+            $message = 'The default Walk-In Customer account cannot be archived.';
+
+            return back()->withErrors(['error' => $message])->with('error', $message);
         }
 
         if ((float) $customer->current_debt > 0) {
-            return back()->withErrors(['error' => "Cannot archive '{$customer->name}' while RM ".number_format((float) $customer->current_debt, 2).' Hutang debt remains unpaid.']);
+            $message = "Cannot archive '{$customer->name}' while RM ".number_format((float) $customer->current_debt, 2).' Hutang debt remains unpaid.';
+
+            return back()->withErrors(['error' => $message])->with('error', $message);
         }
 
         $customer->update(['status' => 'ARCHIVED']);

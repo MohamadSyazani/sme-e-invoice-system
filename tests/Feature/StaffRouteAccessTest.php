@@ -101,21 +101,22 @@ class StaffRouteAccessTest extends TestCase
         ]);
 
         $newCashier = User::where('username', 'cashier_new')->firstOrFail();
+        $this->assertTrue($newCashier->must_change_password);
 
         $this->actingAs($owner)
             ->delete("/staff/{$owner->id}")
             ->assertRedirect()
-            ->assertSessionHasErrors('error');
+            ->assertSessionHas('error', 'You cannot delete your own active account.');
 
         $this->assertDatabaseHas('users', ['id' => $owner->id]);
 
         $this->actingAs($owner)
             ->delete("/staff/{$newCashier->id}")
-            ->assertRedirect();
+            ->assertRedirect()
+            ->assertSessionHas('success', 'Staff account permanently deleted.');
 
-        $this->assertDatabaseHas('users', [
+        $this->assertDatabaseMissing('users', [
             'id' => $newCashier->id,
-            'status' => 'INACTIVE',
         ]);
     }
 }

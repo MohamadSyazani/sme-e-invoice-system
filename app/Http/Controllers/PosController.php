@@ -51,11 +51,9 @@ class PosController extends Controller
     {
         $validated = $request->validate([
             'raw_text' => 'required|string|max:2000',
-            'mode' => 'nullable|in:auto,direct,estimator',
         ]);
 
-        $mode = (string) ($validated['mode'] ?? 'auto');
-        $result = $this->aiOrderParser->parse((string) $validated['raw_text'], $mode);
+        $result = $this->aiOrderParser->parse((string) $validated['raw_text']);
         $httpStatus = $result['http_status'] ?? 200;
         unset($result['http_status']);
 
@@ -75,6 +73,12 @@ class PosController extends Controller
                 return redirect()
                     ->route('invoice.show', $order->id)
                     ->with('success', 'Draft E-Invoice saved. Review details and submit when ready.');
+            }
+
+            if ($order->lhdn_status === 'INVALID') {
+                return redirect()
+                    ->route('invoice.show', $order->id)
+                    ->with('error', 'MyInvois validation rejected this e-Invoice. Telegram dispatch was skipped — review errors and resubmit.');
             }
 
             $targetChatId = $customTelegramChatId
@@ -107,6 +111,11 @@ class PosController extends Controller
         ]);
 
         $order = Order::with(['customer', 'user', 'items.product'])->findOrFail($id);
+
+        if (in_array($order->lhdn_status, ['DRAFT', 'INVALID'], true)) {
+            return back()->with('error', 'Cannot send Telegram PDF for a DRAFT or INVALID e-Invoice. Validate and resubmit first.');
+        }
+
         $inputChatId = trim((string) ($validated['telegram_chat_id'] ?? ''));
         $chatId = $inputChatId
             ?: ($order->customer && ! empty($order->customer->telegram_chat_id)

@@ -112,6 +112,11 @@ class AuthController extends Controller
 
         $request->session()->regenerate();
 
+        if ($user->must_change_password) {
+            return redirect()->route('profile.edit')
+                ->with('warning', 'Please choose a new password before you continue.');
+        }
+
         if ($user->role === 'OWNER') {
             return redirect()->route('dashboard');
         }
