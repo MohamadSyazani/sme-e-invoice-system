@@ -2,14 +2,24 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Casts\Attribute;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['user_id', 'login_at', 'ip_address', 'user_agent'])]
 class UserLoginLog extends Model
 {
+    use HasFactory;
+
+    protected $table = 'user_login_logs';
+
+    protected $fillable = [
+        'user_id',
+        'login_at',
+        'ip_address',
+        'user_agent',
+    ];
+
     protected function casts(): array
     {
         return [
@@ -22,39 +32,43 @@ class UserLoginLog extends Model
         return $this->belongsTo(User::class);
     }
 
-    /** Human-readable browser name parsed from the raw user agent. */
-    protected function browser(): Attribute
+    public static function parseBrowser(?string $userAgent): string
     {
-        return Attribute::get(function (): string {
-            $ua = (string) $this->user_agent;
+        $ua = (string) $userAgent;
 
-            return match (true) {
-                $ua === '' => 'Unknown',
-                str_contains($ua, 'Edg') => 'Microsoft Edge',
-                str_contains($ua, 'OPR'), str_contains($ua, 'Opera') => 'Opera',
-                str_contains($ua, 'Firefox') => 'Firefox',
-                str_contains($ua, 'Chrome') => 'Chrome',
-                str_contains($ua, 'Safari') => 'Safari',
-                default => 'Other',
-            };
-        });
+        return match (true) {
+            $ua === '' => 'Unknown',
+            str_contains($ua, 'Edg') => 'Microsoft Edge',
+            str_contains($ua, 'OPR'), str_contains($ua, 'Opera') => 'Opera',
+            str_contains($ua, 'Firefox') => 'Firefox',
+            str_contains($ua, 'Chrome') => 'Chrome',
+            str_contains($ua, 'Safari') => 'Safari',
+            default => 'Other',
+        };
     }
 
-    /** Human-readable operating system parsed from the raw user agent. */
+    public static function parsePlatform(?string $userAgent): string
+    {
+        $ua = (string) $userAgent;
+
+        return match (true) {
+            $ua === '' => 'Unknown',
+            str_contains($ua, 'Android') => 'Android',
+            str_contains($ua, 'iPhone'), str_contains($ua, 'iPad') => 'iOS',
+            str_contains($ua, 'Windows') => 'Windows',
+            str_contains($ua, 'Mac OS') => 'macOS',
+            str_contains($ua, 'Linux') => 'Linux',
+            default => 'Other',
+        };
+    }
+
+    protected function browser(): Attribute
+    {
+        return Attribute::get(fn (): string => self::parseBrowser($this->user_agent));
+    }
+
     protected function platform(): Attribute
     {
-        return Attribute::get(function (): string {
-            $ua = (string) $this->user_agent;
-
-            return match (true) {
-                $ua === '' => 'Unknown',
-                str_contains($ua, 'Android') => 'Android',
-                str_contains($ua, 'iPhone'), str_contains($ua, 'iPad') => 'iOS',
-                str_contains($ua, 'Windows') => 'Windows',
-                str_contains($ua, 'Mac OS') => 'macOS',
-                str_contains($ua, 'Linux') => 'Linux',
-                default => 'Other',
-            };
-        });
+        return Attribute::get(fn (): string => self::parsePlatform($this->user_agent));
     }
 }

@@ -2,12 +2,10 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['username', 'user_id', 'reason', 'ip_address', 'user_agent', 'attempted_at'])]
 class FailedLoginAttempt extends Model
 {
     public const REASON_UNKNOWN_USERNAME = 'UNKNOWN_USERNAME';
@@ -22,8 +20,18 @@ class FailedLoginAttempt extends Model
         self::REASON_INACTIVE_ACCOUNT,
     ];
 
-    /** The table only has attempted_at; there is no created_at / updated_at. */
     public $timestamps = false;
+
+    protected $table = 'failed_login_attempts';
+
+    protected $fillable = [
+        'username',
+        'user_id',
+        'reason',
+        'ip_address',
+        'user_agent',
+        'attempted_at',
+    ];
 
     protected function casts(): array
     {
@@ -37,25 +45,23 @@ class FailedLoginAttempt extends Model
         return $this->belongsTo(User::class);
     }
 
-    /** Plain-English reason shown in the report. */
     protected function reasonLabel(): Attribute
     {
         return Attribute::get(fn (): string => match ($this->reason) {
             self::REASON_UNKNOWN_USERNAME => 'Username not registered',
             self::REASON_WRONG_PASSWORD => 'Wrong password',
             self::REASON_INACTIVE_ACCOUNT => 'Inactive account',
-            default => $this->reason,
+            default => (string) $this->reason,
         });
     }
 
-    /** Same browser parsing as UserLoginLog, so both reports read alike. */
     protected function browser(): Attribute
     {
-        return Attribute::get(fn (): string => (new UserLoginLog(['user_agent' => $this->user_agent]))->browser);
+        return Attribute::get(fn (): string => UserLoginLog::parseBrowser($this->user_agent));
     }
 
     protected function platform(): Attribute
     {
-        return Attribute::get(fn (): string => (new UserLoginLog(['user_agent' => $this->user_agent]))->platform);
+        return Attribute::get(fn (): string => UserLoginLog::parsePlatform($this->user_agent));
     }
 }
