@@ -168,6 +168,12 @@
                         Secure Login <i class="bi bi-arrow-right-short ms-1"></i>
                     </button>
                 </form>
+
+                <div class="text-center mt-3 pt-3 border-top">
+                    <a href="{{ route('portal.home') }}" class="text-decoration-none small fw-semibold text-secondary">
+                        <i class="bi bi-arrow-left me-1"></i>Back to Customer Portal
+                    </a>
+                </div>
             </div>
         </div>
     </div>

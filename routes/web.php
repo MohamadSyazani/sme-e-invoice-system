@@ -4,6 +4,7 @@ use App\Http\Controllers\AdjustmentNoteController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ConsolidatedEinvoiceController;
 use App\Http\Controllers\CustomerController;
+use App\Http\Controllers\CustomerPortalController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\EinvoiceRequestController;
 use App\Http\Controllers\ExpenseController;
@@ -18,7 +19,13 @@ use App\Http\Controllers\SupplierProfileController;
 use App\Http\Middleware\OwnerAccess;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', [AuthController::class, 'showLogin'])->name('login');
+Route::get('/', [CustomerPortalController::class, 'index'])->name('portal.home');
+Route::get('/about', [CustomerPortalController::class, 'about'])->name('portal.about');
+Route::post('/portal/check-points', [CustomerPortalController::class, 'checkPoints'])
+    ->middleware('throttle:20,1')
+    ->name('portal.check-points');
+
+Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
 Route::post('/login', [AuthController::class, 'login'])
     ->middleware('throttle:10,1')
     ->name('login.submit');
